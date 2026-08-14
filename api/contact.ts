@@ -52,23 +52,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const timestamp = new Date().toUTCString();
 
     const mailOptions = {
-      from: \`"Gowtham Portfolio" <\${smtpUser}>\`,
-      to: \`\${notificationRecipient}, \${smtpUser}\`,
+      from: `"Gowtham Portfolio" <${smtpUser}>`,
+      to: `${notificationRecipient}, ${smtpUser}`,
       replyTo: email,
-      subject: \`New Portfolio Message from \${name}\`,
-      html: \`
+      subject: `New Portfolio Message from ${name}`,
+      html: `
         <!DOCTYPE html>
         <html>
         <body>
           <h2>New Message from Portfolio</h2>
-          <p><strong>Name:</strong> \${name}</p>
-          <p><strong>Email:</strong> \${email}</p>
-          <p><strong>Time:</strong> \${timestamp}</p>
-          <p><strong>Message:</strong><br/>\${message}</p>
+          <p><strong>Name:</strong> ${name}</p>
+          <p><strong>Email:</strong> ${email}</p>
+          <p><strong>Time:</strong> ${timestamp}</p>
+          <p><strong>Message:</strong><br/>${message}</p>
         </body>
         </html>
-      \`,
-      text: \`Name: \${name}\nEmail: \${email}\nMessage: \${message}\`,
+      `,
+      text: `Name: ${name}\nEmail: ${email}\nMessage: ${message}`,
     };
 
     await transporter.sendMail(mailOptions);
