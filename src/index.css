@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Space Grotesk", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --font-body: "IBM Plex Sans", sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-zinc-950 text-zinc-200 font-body antialiased selection:bg-orange-500 selection:text-zinc-950;
+  }
+}
+
+/* Custom scrollbar for webkit */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-zinc-700 rounded-full;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-zinc-500;
+}
+
+/* Fix image inversion when light mode is active */
+html.theme-light img,
+html.theme-light video {
+  filter: invert(1) hue-rotate(180deg) !important;
+}
+
+/* Improve text contrast and visibility in Light Mode */
+html.theme-light .text-zinc-100,
+html.theme-light .text-zinc-200 {
+  color: #fafafa !important; /* Inverts to a rich, highly readable near-black charcoal */
+}
+
+html.theme-light .text-zinc-300 {
+  color: #d4d4d8 !important; /* Inverts to a clear dark gray */
+}
+
+html.theme-light .text-zinc-400 {
+  color: #a1a1aa !important; /* Inverts to a beautiful medium-dark charcoal gray */
+}
+
+html.theme-light .text-zinc-500 {
+  color: #71717a !important; /* Inverts to a soft, distinct muted gray */
+}
+
+html.theme-light .text-zinc-600 {
+  color: #52525b !important; /* Inverts to a light-medium gray for subtle line numbers and labels */
+}
+
+html.theme-light .text-orange-400 {
+  color: #fb923c !important; /* Inverts to a highly visible, warm amber-orange */
+}
+
+html.theme-light .text-orange-300 {
+  color: #fdba74 !important; /* Inverts to a perfect warm amber-orange */
+}
+
+html.theme-light .text-orange-500 {
+  color: #f97316 !important; /* Inverts to a rich, high-contrast dark orange */
+}
+
+html.theme-light .text-emerald-400,
+html.theme-light .text-\[\#4ade80\],
+html.theme-light .text-\[\#34d399\] {
+  color: #4ade80 !important; /* Inverts to a beautiful, highly legible vibrant emerald green */
+}
+
+html.theme-light .text-blue-400,
+html.theme-light .text-blue-300,
+html.theme-light .text-sky-300,
+html.theme-light .text-\[\#60a5fa\],
+html.theme-light .text-\[\#38bdf8\] {
+  color: #60a5fa !important; /* Inverts to an extremely clear, vibrant sky/royal blue */
+}
+
+html.theme-light .text-amber-300 {
+  color: #fcd34d !important; /* Inverts to a beautiful gold/amber */
+}
+
+html.theme-light .text-teal-300 {
+  color: #2dd4bf !important; /* Inverts to a high-contrast elegant teal */
+}
+
+html.theme-light .text-fuchsia-300 {
+  color: #e879f9 !important; /* Inverts to a readable plum/fuchsia */
+}
+
+html.theme-light .text-sky-300 {
+  color: #38bdf8 !important; /* Inverts to a beautiful, clear sapphire blue */
+}
+
+html.theme-light .text-yellow-300 {
+  color: #facc15 !important; /* Inverts to a bright gold/yellow */
+}
+
+html.theme-light .text-red-500,
+html.theme-light .text-red-400 {
+  color: #f87171 !important; /* Inverts to a perfectly clear and bright deep red */
+}
+

@@ -1,0 +1,6 @@
+{
+  "name": "Burp Suite Portfolio & BApp Store",
+  "description": "Interactive cybersecurity portfolio with Burp Suite theme, research BApp store, and real-time administrative management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

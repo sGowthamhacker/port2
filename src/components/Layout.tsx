@@ -1,0 +1,362 @@
+import { Search, Home, Settings, Moon, Sun, Check, Monitor, Menu, X } from 'lucide-react';
+import { TabId } from '../types';
+import { useData } from '../context/DataContext';
+import { useEffect, useState, useRef } from 'react';
+import { motion } from 'motion/react';
+
+export function Toolbar({ 
+  activeTab, 
+  setActiveTab,
+  onOpenCmdk
+}: { 
+  activeTab: TabId, 
+  setActiveTab: (id: TabId) => void,
+  onOpenCmdk: () => void
+}) {
+  const [showSettings, setShowSettings] = useState(false);
+  const [themeMode, setThemeMode] = useState<'dark'|'light'>('dark');
+  const [zoomLevel, setZoomLevel] = useState<number>(1);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const settingsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+        setShowSettings(false);
+      }
+    };
+    if (showSettings) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showSettings]);
+
+  const handleThemeChange = (mode: 'dark'|'light') => {
+    setThemeMode(mode);
+    if (mode === 'light') {
+      document.documentElement.style.filter = 'invert(1) hue-rotate(180deg)';
+      document.documentElement.style.backgroundColor = '#09090b'; // Tailwind zinc-950 equivalent to ensure inversion works smoothly on the root
+      document.documentElement.classList.add('theme-light');
+    } else {
+      document.documentElement.style.filter = '';
+      document.documentElement.style.backgroundColor = '';
+      document.documentElement.classList.remove('theme-light');
+    }
+  };
+
+  const handleZoomChange = (zoom: number) => {
+    setZoomLevel(zoom);
+    (document.body.style as any).zoom = zoom.toString();
+  };
+
+  const tabs: {id: TabId, label: string}[] = [
+    { id: 'dashboard', label: 'Dashboard' },
+    { id: 'target', label: 'About' },
+    { id: 'comparer', label: 'Education' },
+    { id: 'intruder', label: 'Skill & Tech' },
+    { id: 'decoder', label: 'Tech Stacks' },
+    { id: 'repeater', label: 'Projects' },
+    { id: 'sequencer', label: 'Experience' },
+    { id: 'proxy', label: 'Findings' },
+    { id: 'extender', label: 'Blog' },
+    { id: 'contact', label: 'Contact' },
+  ];
+
+  return (
+    <div className="sticky top-0 z-40 bg-zinc-900 border-b border-zinc-800 flex items-center px-4 h-[52px] gap-2 sm:gap-4 w-full">
+      <button 
+        onClick={() => setIsMobileMenuOpen(true)} 
+        className="sm:hidden w-8 h-8 flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/40 rounded transition-all focus:outline-none shrink-0"
+        title="Open navigation menu"
+      >
+        <Menu className="w-5 h-5" />
+      </button>
+
+      <div className="flex items-center gap-2 font-mono font-bold text-sm tracking-wide whitespace-nowrap shrink-0 text-zinc-100 select-none">
+        <span 
+          className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(52,211,153,0.2)] animate-pulse cursor-pointer relative z-10" 
+          onDoubleClick={() => setActiveTab('admin')}
+          
+        />
+        <span>GOWTHAM.SEC</span>
+      </div>
+      
+      <div className="hidden sm:block flex-1 min-w-0 overflow-x-auto overflow-y-hidden hide-scrollbar px-1 sm:px-2">
+        <div className="flex gap-0.5 font-mono text-[11px] sm:text-xs items-center w-max">
+          {tabs.map((tab) => (
+            <div key={tab.id} className="flex items-center">
+              {tab.id === 'contact' && <div className="w-px h-3 sm:h-4 bg-zinc-700 mx-1 sm:mx-1.5 shrink-0" />}
+              <button
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-2 py-1.5 sm:px-2.5 sm:py-2 border-b-2 transition-colors whitespace-nowrap ${
+                  activeTab === tab.id 
+                    ? 'text-orange-400 border-orange-400 font-semibold' 
+                    : 'text-zinc-400 border-transparent hover:text-zinc-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto text-zinc-400">
+        <button 
+          onClick={() => setActiveTab('dashboard')} 
+          className="hidden sm:flex w-8 h-8 items-center justify-center hover:text-orange-400 hover:bg-zinc-800/40 rounded-md transition-all focus:outline-none" 
+          title="Home"
+        >
+          <Home className="w-[18px] h-[18px]" />
+        </button>
+        
+        <button 
+          onClick={onOpenCmdk} 
+          className="w-8 h-8 flex items-center justify-center hover:text-orange-400 hover:bg-zinc-800/40 rounded-md transition-all focus:outline-none" 
+          title="Search sections"
+        >
+          <Search className="w-[18px] h-[18px]" />
+        </button>
+        
+        <a 
+          href="#contact" 
+          onClick={() => setActiveTab('contact')}
+          className="hidden sm:inline-flex relative items-center justify-center p-0.5 overflow-hidden text-xs font-mono font-medium rounded-full group bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500 text-white shadow-[0_0_20px_rgba(249,115,22,0.4)] hover:shadow-[0_0_30px_rgba(249,115,22,0.7)] transition-all duration-300 transform hover:scale-105 active:scale-95"
+          title="Hire Me / Get in Touch"
+        >
+          <span className="relative px-2.5 py-1 sm:px-3.5 sm:py-1.5 transition-all ease-in duration-75 bg-zinc-950 rounded-full group-hover:bg-zinc-900 font-bold tracking-wider uppercase text-[9px] sm:text-[11px] flex items-center gap-1 text-orange-400 group-hover:text-orange-300">
+            <span>⚡</span>
+            <span className="hidden sm:inline">Hire Me</span>
+          </span>
+        </a>
+
+        {/* Mobile Drawer Navigation Backdrop Overlay */}
+        {isMobileMenuOpen && (
+          <div 
+            onClick={() => setIsMobileMenuOpen(false)}
+            className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 sm:hidden transition-opacity duration-300"
+          />
+        )}
+
+        {/* Mobile Drawer Navigation Sidebar panel */}
+        <div 
+          className={`fixed top-0 bottom-0 left-0 w-[280px] bg-zinc-950 border-r border-zinc-800/80 z-50 p-5 flex flex-col justify-between sm:hidden transition-transform duration-300 ease-out text-left ${
+            isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          <div className="flex flex-col">
+            {/* Header */}
+            <div className="flex items-center justify-between pb-4 border-b border-zinc-800 mb-4">
+              <div className="flex items-center gap-2 font-mono font-bold text-sm tracking-wide text-zinc-100">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(52,211,153,0.2)] animate-pulse" />
+                <span>GOWTHAM.SEC</span>
+              </div>
+              <button 
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="p-1 text-zinc-400 hover:text-orange-400 transition-colors focus:outline-none"
+                title="Close menu"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Diagnostic Console Subtitle */}
+            <div className="bg-zinc-900/50 border border-zinc-800 rounded px-2.5 py-1.5 font-mono text-[10px] text-zinc-500 mb-4 flex items-center justify-between">
+              <span className="text-zinc-500">SYSTEM CONSOLE: ACTIVE</span>
+              <span className="text-emerald-400 animate-pulse">● ONLINE</span>
+            </div>
+
+            {/* Navigation Tab Links with Index indicators */}
+            <div className="flex flex-col gap-1.5 overflow-y-auto max-h-[60vh] hide-scrollbar pr-1">
+              {tabs.map((tab, idx) => {
+                const isActive = activeTab === tab.id;
+                const stepNumber = String(idx + 1).padStart(2, '0');
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded font-mono text-xs transition-all text-left ${
+                      isActive 
+                        ? 'bg-orange-500/10 text-orange-400 border-l-2 border-orange-500 font-bold' 
+                        : 'text-zinc-400 hover:bg-zinc-900/50 hover:text-zinc-200 border-l-2 border-transparent'
+                    }`}
+                  >
+                    <span className={isActive ? 'text-orange-500' : 'text-zinc-600'}>
+                      [{stepNumber}]
+                    </span>
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Footer Contact Promo inside Mobile Drawer */}
+          <div className="border-t border-zinc-800 pt-4 mt-auto">
+            <a 
+              href="#contact" 
+              onClick={() => {
+                setActiveTab('contact');
+                setIsMobileMenuOpen(false);
+              }}
+              className="w-full relative inline-flex items-center justify-center p-0.5 overflow-hidden text-xs font-mono font-medium rounded-md group bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500 text-white shadow-[0_0_15px_rgba(249,115,22,0.3)]"
+            >
+              <span className="w-full text-center relative px-4 py-2 transition-all ease-in duration-75 bg-zinc-950 rounded-md group-hover:bg-zinc-900 font-bold tracking-wider uppercase text-[11px] flex items-center justify-center gap-1.5 text-orange-400 group-hover:text-orange-300">
+                <span>⚡</span>
+                <span>Hire Me / Contact</span>
+              </span>
+            </a>
+          </div>
+        </div>
+
+        <div className="relative" ref={settingsRef}>
+          <button 
+            onClick={() => setShowSettings(!showSettings)} 
+            className={`w-8 h-8 flex items-center justify-center hover:text-orange-400 hover:bg-zinc-800/40 rounded-md transition-all focus:outline-none ${showSettings ? 'text-orange-400 bg-zinc-800/40' : 'text-zinc-400'}`} 
+            title="Settings"
+          >
+            <Settings className="w-[18px] h-[18px]" />
+          </button>
+          
+          {showSettings && (
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: -5 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={{ duration: 0.15, ease: "easeOut" }}
+              className="absolute right-0 top-[120%] mt-2 w-64 bg-zinc-950/90 backdrop-blur-xl border border-zinc-800/80 rounded-xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.7)] p-2 z-50 text-[13px] font-sans ring-1 ring-white/5 origin-top-right"
+            >
+              <div className="px-3 pt-2 pb-1.5 text-[10px] font-mono text-zinc-500 font-bold uppercase tracking-widest">Appearance</div>
+              <div className="flex flex-col gap-0.5 mb-1.5">
+                <button 
+                  onClick={() => handleThemeChange('dark')}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all duration-200 ${themeMode === 'dark' ? 'bg-orange-500/10 text-orange-400' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'}`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Moon className={`w-4 h-4 ${themeMode === 'dark' ? 'text-orange-400' : 'text-zinc-500'}`} /> 
+                    <span className={themeMode === 'dark' ? 'font-medium' : ''}>Dark</span>
+                  </div>
+                  {themeMode === 'dark' && <Check className="w-4 h-4 text-orange-400" />}
+                </button>
+                <button 
+                  onClick={() => handleThemeChange('light')}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all duration-200 ${themeMode === 'light' ? 'bg-orange-500/10 text-orange-400' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'}`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Sun className={`w-4 h-4 ${themeMode === 'light' ? 'text-orange-400' : 'text-zinc-500'}`} /> 
+                    <span className={themeMode === 'light' ? 'font-medium' : ''}>Light</span>
+                  </div>
+                  {themeMode === 'light' && <Check className="w-4 h-4 text-orange-400" />}
+                </button>
+              </div>
+              
+              <div className="h-px w-full bg-gradient-to-r from-transparent via-zinc-800 to-transparent my-2"></div>
+              
+              <div className="px-3 pt-2 pb-1.5 text-[10px] font-mono text-zinc-500 font-bold uppercase tracking-widest">Zoom Level</div>
+              <div className="flex flex-col gap-0.5">
+                {[
+                  { label: 'Small', value: 0.9, extra: '90%' },
+                  { label: 'Normal', value: 1, extra: '100%' },
+                  { label: 'Medium', value: 1.1, extra: '110%' },
+                  { label: 'Large', value: 1.2, extra: '120%' },
+                ].map((item) => (
+                  <button 
+                    key={item.value}
+                    onClick={() => handleZoomChange(item.value)}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-all duration-200 ${zoomLevel === item.value ? 'bg-orange-500/10 text-orange-400' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'}`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className={zoomLevel === item.value ? 'font-medium' : ''}>{item.label}</span>
+                      <span className={`text-[10px] ${zoomLevel === item.value ? 'text-orange-500/70' : 'text-zinc-600'}`}>{item.extra}</span>
+                    </div>
+                    {zoomLevel === item.value && <Check className="w-4 h-4 text-orange-400" />}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Sidebar({ activeTab, setActiveTab }: { activeTab: TabId, setActiveTab: (id: TabId) => void }) {
+  const { data } = useData();
+  const { contactInfo, socialLinks } = data;
+  const navItems: {id: TabId, label: string, count?: number}[] = [
+    { id: 'dashboard', label: 'Dashboard' },
+    { id: 'target', label: 'About' },
+    { id: 'comparer', label: 'Education' },
+    { id: 'intruder', label: 'Skill & Tech' },
+    { id: 'decoder', label: 'Tech Stacks' },
+    { id: 'repeater', label: 'Projects', count: 8 },
+    { id: 'sequencer', label: 'Experience', count: 6 },
+    { id: 'proxy', label: 'Findings', count: 6 },
+    { id: 'extender', label: 'Blog' },
+    { id: 'contact', label: 'Contact' },
+  ];
+
+  return (
+    <div className="w-[210px] shrink-0 bg-zinc-900 border-r border-zinc-800 py-4 sticky top-[52px] h-[calc(100vh-52px)] overflow-y-auto font-mono text-xs hidden md:block">
+      <div className="px-4 py-2 font-semibold flex gap-2 items-center">
+        <span className="text-orange-400 text-[10px]">▼</span> your-domain.com
+      </div>
+      
+      {navItems.map(item => (
+        <button
+          key={item.id}
+          onClick={() => setActiveTab(item.id)}
+          className={`w-full text-left px-4 py-1.5 pl-[22px] border-l-2 transition-colors flex justify-between items-center ${
+            activeTab === item.id 
+              ? 'text-orange-400 border-orange-400 bg-zinc-800' 
+              : 'text-zinc-400 border-transparent hover:bg-zinc-800 hover:text-zinc-200'
+          }`}
+        >
+          <span>/ {item.label}</span>
+          {item.count && <span className="text-zinc-500 text-[10px]">{item.count}</span>}
+        </button>
+      ))}
+
+      <div className="text-zinc-500 text-[10px] tracking-widest px-4 pt-4 pb-1.5 uppercase">Scope</div>
+      {(data.socialLinks || []).map((social, i) => (
+        <div key={i} className="px-4 py-1.5 pl-[22px] text-zinc-400 cursor-default truncate hover:text-zinc-200 transition-colors">
+          <a href={social.url.startsWith('http') ? social.url : `https://${social.url}`} target="_blank" rel="noopener noreferrer">{social.platform}</a>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolean, setInterceptOn: (val: boolean) => void }) {
+  const [reqCount, setReqCount] = useState(6);
+  const [lastReq, setLastReq] = useState('—');
+  
+  useEffect(() => {
+    const paths = ["/target/about","/proxy/findings","/repeater/projects","/sequencer/certifications","/decoder/tech-stack","/comparer/education","/extensions/blog"];
+    const interval = setInterval(() => {
+      const p = paths[Math.floor(Math.random()*paths.length)];
+      setLastReq(`GET ${p} · 200`);
+      setReqCount(c => c + 1);
+    }, 4200);
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <div className="fixed bottom-0 left-0 right-0 h-[30px] bg-zinc-900 border-t border-zinc-800 flex items-center gap-5 px-4 font-mono text-[10px] text-zinc-400 z-50 overflow-x-auto whitespace-nowrap">
+      <button 
+        onClick={() => setInterceptOn(!interceptOn)}
+        className="flex items-center gap-1.5 hover:text-zinc-200 transition-colors"
+      >
+        <span className={interceptOn ? "text-emerald-400" : "text-zinc-600"}>●</span>
+        Intercept: {interceptOn ? 'ON' : 'OFF'}
+      </button>
+      <div className="flex items-center gap-1.5">Requests: <span className="text-zinc-200">{reqCount}</span></div>
+      <div className="flex items-center gap-1.5">Last: <span className="text-zinc-200">{lastReq}</span></div>
+      <div className="flex items-center gap-1.5">Scope: your-domain.com</div>
+      <div className="ml-auto flex items-center gap-1.5 text-zinc-500">Portfolio UI — built for your-domain.com</div>
+    </div>
+  );
+}

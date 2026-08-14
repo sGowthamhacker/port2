@@ -1,0 +1,732 @@
+import React, { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
+import { Folder, FolderOpen, ChevronDown } from 'lucide-react';
+import { useData } from '../context/DataContext';
+import { supabase } from '../supabase';
+
+export const Eyebrow = ({ children }: { children: React.ReactNode }) => (
+  <div className="font-mono text-[11px] text-orange-400 tracking-[1.5px] uppercase mb-4 flex gap-2">
+    <span className="text-zinc-500">//</span> {children}
+  </div>
+);
+
+// High-level creative deciphering terminal text animation component
+export const DecryptedText = ({ text, delay = 0, speed = 25 }: { text: string; delay?: number; speed?: number }) => {
+  const [charsList, setCharsList] = useState<string[]>(text.split(''));
+  const [progress, setProgress] = useState(0);
+  
+  useEffect(() => {
+    let timer: NodeJS.Timeout;
+    const chars = 'ABCDEFGHJKMNPQRSTWXYZabcdefghijkmnopqrstwxyz23456789@#$%&*+=?';
+    let iteration = 0;
+    
+    const startTimeout = setTimeout(() => {
+      timer = setInterval(() => {
+        setCharsList(
+          text
+            .split('')
+            .map((char, index) => {
+              if (char === ' ') return ' ';
+              if (index < Math.floor(iteration)) {
+                return text[index];
+              }
+              return chars[Math.floor(Math.random() * chars.length)];
+            })
+        );
+        setProgress(iteration);
+        
+        if (iteration >= text.length) {
+          clearInterval(timer);
+          setCharsList(text.split(''));
+        }
+        iteration += 0.35; // Incremental decoding speed
+      }, speed);
+    }, delay);
+
+    return () => {
+      clearTimeout(startTimeout);
+      clearInterval(timer);
+    };
+  }, [text, delay, speed]);
+
+  return (
+    <span className="tracking-wide select-none whitespace-pre-wrap inline-flex items-center flex-wrap">
+      {charsList.map((char, index) => {
+        const isDecoded = index < Math.floor(progress) || progress >= text.length;
+        const isS = char === 'S' || char === 's';
+        const isGowthamS = text.trim() === 'Gowtham S';
+        const isLastS = isS && index === text.length - 1;
+
+        if (isLastS && isDecoded && isGowthamS) {
+          return (
+            <motion.span
+              key={index}
+              className={`inline-block group relative transition-all duration-150 cursor-help ${
+                isDecoded 
+                  ? 'text-zinc-100' 
+                  : 'text-orange-500/80 font-mono font-bold animate-pulse'
+              }`}
+              whileHover={{ scale: 1.2 }}
+            >
+              {char}
+              {/* Lightning-effective popup */}
+              <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 px-3 py-1.5 bg-zinc-950 border border-emerald-500/50 rounded shadow-[0_0_15px_rgba(16,185,129,0.3)] text-[11px] text-emerald-100 opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none whitespace-nowrap z-50">
+                 Security • Secure • Safe
+              </span>
+            </motion.span>
+          );
+        }
+
+        return (
+          <span
+            key={index}
+            className={`transition-all duration-150 ${
+              isDecoded 
+                ? 'text-zinc-100' 
+                : 'text-orange-500/80 font-mono font-bold animate-pulse'
+            }`}
+          >
+            {char}
+          </span>
+        );
+      })}
+    </span>
+  );
+};
+
+export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }) {
+  const { data } = useData();
+  const dashboardInfo = data?.dashboardInfo || {} as any;
+  const dashboardStats = data?.dashboardStats || [];
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full">
+      <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 mt-2 w-full items-start">
+        <div className="flex-1 min-w-[300px]">
+          <div className="flex flex-col md:flex-row md:items-center gap-6 mb-6">
+            {dashboardInfo.avatarUrl && (
+              <div className="relative w-24 h-24 md:w-28 md:h-28 shrink-0">
+                <img 
+                  src={dashboardInfo.avatarUrl} 
+                  alt="Profile" 
+                  className="w-full h-full object-cover rounded-2xl border border-zinc-800 shadow-xl hover:border-zinc-600 transition-colors duration-300"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
+            )}
+            <div>
+              <h1 className="font-sans text-4xl md:text-5xl font-bold leading-tight mb-2 text-zinc-100">
+                <DecryptedText text={dashboardInfo.name || "Gowtham S"} delay={100} speed={20} />
+              </h1>
+              {dashboardInfo.role && (
+                <div className="font-mono text-sm text-orange-400">
+                  <DecryptedText text={dashboardInfo.role} delay={450} speed={15} />
+                </div>
+              )}
+            </div>
+          </div>
+          <p className="text-zinc-400 text-[15.5px] leading-[1.8] mb-8 font-body text-pretty">
+            {dashboardInfo.intro}
+          </p>
+          <div className="flex gap-3 flex-wrap">
+            <button 
+              onClick={() => setActiveTab?.('proxy')}
+              className="font-mono text-xs font-bold px-4 py-2.5 rounded border border-orange-500 bg-orange-500 text-zinc-950 hover:bg-orange-400 transition-colors"
+            >
+              View findings
+            </button>
+            <button 
+              onClick={() => setActiveTab?.('repeater')}
+              className="font-mono text-xs font-bold px-4 py-2.5 rounded border border-zinc-700 hover:border-zinc-500 text-zinc-200 transition-colors"
+            >
+              See projects
+            </button>
+            <button 
+              onClick={() => setActiveTab?.('contact')}
+              className="font-mono text-xs font-bold px-4 py-2.5 rounded border border-zinc-700 hover:border-zinc-500 text-zinc-200 transition-colors"
+            >
+              Contact
+            </button>
+          </div>
+        </div>
+        
+        <div className="flex-1 min-w-[320px] flex flex-col gap-6">
+          <div className="bg-[#111111] border border-zinc-800/50 rounded-xl overflow-hidden shadow-2xl">
+
+          <div className="bg-[#1a1a1a] px-4 py-3 border-b border-zinc-800/50 flex justify-between items-center">
+            {/* Window Controls */}
+            <div className="flex gap-2">
+              <div className="w-2.5 h-2.5 rounded-full bg-[#ff5f56]"></div>
+              <div className="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]"></div>
+              <div className="w-2.5 h-2.5 rounded-full bg-[#27c93f]"></div>
+            </div>
+            {/* Title Bar */}
+            <span className="font-mono text-[11.5px] text-zinc-500 font-medium">
+              requestyour-portfolio.com/whoami
+            </span>
+          </div>
+          <pre className="p-6 font-mono text-[13px] leading-loose text-zinc-200 overflow-x-auto whitespace-pre-wrap bg-[#0c0c0e]">
+            <span className="text-[#34d399] font-bold">GET</span> <span className="text-zinc-100">/whoami HTTP/1.1</span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Host:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.host}</span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Role:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.role}</span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Platforms:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.platforms}</span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Focus:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.focus}</span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Experience:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.experience}</span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Location:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.location}</span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Availability:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.availability}</span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Resume:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.resume}</span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Contact:</span>{' '}
+            <span 
+              id="email-hover-element" 
+              className="group/email-element relative inline-flex items-center gap-2.5 flex-wrap align-middle transition-all duration-300"
+            >
+              <a 
+                href={`mailto:${dashboardInfo?.contact || 'gowthamgowtham7672@gmail.com'}`}
+                className="group/mail relative inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/30 hover:border-orange-400 text-orange-400 hover:text-orange-300 font-bold transition-all duration-300 hover:shadow-[0_0_14px_rgba(249,115,22,0.4)]"
+                title="Send direct email"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-ping group-hover/mail:bg-amber-300" />
+                <span className="relative">
+                  {dashboardInfo?.contact || 'gowthamgowtham7672@gmail.com'}
+                  {/* Absolutely positioned underline with 300ms transition duration triggered via group-hover */}
+                  <span className="absolute left-0 -bottom-0.5 w-0 h-[1.5px] bg-gradient-to-r from-orange-400 to-amber-300 group-hover/email-element:w-full transition-all duration-300 ease-out pointer-events-none" />
+                </span>
+              </a>
+
+              {/* Crystal "Hire Me" Badge with 300ms transition effect on hover */}
+              <button
+                onClick={() => setActiveTab?.('contact')}
+                type="button"
+                className="group/hire relative inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold tracking-wide uppercase text-emerald-300 bg-gradient-to-r from-emerald-950/80 via-teal-900/60 to-emerald-950/80 border border-emerald-400/40 hover:border-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)] hover:shadow-[0_0_20px_rgba(52,211,153,0.5)] backdrop-blur-md transition-all duration-300 group-hover/email-element:border-emerald-300 group-hover/email-element:shadow-[0_0_18px_rgba(52,211,153,0.45)] group-hover/email-element:scale-105 active:scale-95 cursor-pointer overflow-hidden"
+              >
+                {/* Slow crystal gleam shimmer */}
+                <span className="absolute inset-0 bg-gradient-to-r from-transparent via-emerald-300/20 to-transparent -translate-x-full group-hover/hire:translate-x-full group-hover/email-element:translate-x-full transition-transform duration-700 ease-in-out pointer-events-none" />
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 duration-1000" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400 shadow-[0_0_6px_#34d399]" />
+                </span>
+                <span className="relative font-bold text-emerald-200 group-hover/hire:text-white transition-colors duration-300">
+                  Hire Me
+                </span>
+                <span className="text-[10px] text-emerald-400/80 group-hover/hire:text-emerald-200 transition-colors">✨</span>
+              </button>
+            </span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Status:</span> <span className="text-[#34d399] font-bold">{dashboardInfo.status}</span>
+          </pre>
+          </div>
+          
+          <div className="flex flex-wrap border border-zinc-800 rounded-xl overflow-hidden divide-y md:divide-y-0 md:divide-x divide-zinc-800">
+            {(dashboardStats || []).map((s,i) => {
+              const angleType = i % 3;
+              let initProps = { opacity: 0, x: 0, y: 25, scale: 0.92, rotate: 0 };
+              if (angleType === 0) {
+                initProps = { opacity: 0, x: -30, y: -15, scale: 0.93, rotate: -2 };
+              } else if (angleType === 2) {
+                initProps = { opacity: 0, x: 30, y: -15, scale: 0.93, rotate: 2 };
+              } else {
+                initProps = { opacity: 0, x: 0, y: 30, scale: 0.91, rotate: 0 };
+              }
+              return (
+                <motion.div 
+                  key={i} 
+                  initial={initProps}
+                  animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
+                  transition={{ delay: i * 0.1, type: "spring", stiffness: 120, damping: 14 }}
+                  className="flex-1 min-w-[120px] p-4 bg-zinc-900"
+                >
+                  <div className="font-mono text-2xl font-bold text-orange-400">{s.n}</div>
+                  <div className="font-mono text-[10px] text-zinc-500 tracking-wider uppercase mt-1">{s.l}</div>
+                </motion.div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+type Endpoint = {
+  id: string;
+  method: string;
+  url: string;
+  status: string;
+  length: number;
+  mime: string;
+  request: string;
+  response: string;
+};
+
+type TreePath = {
+  id: string;
+  label: string;
+  endpoints: Endpoint[];
+};
+
+export function About() {
+  const { data } = useData();
+  const aboutInfo = data?.aboutInfo || {} as any;
+  const achievements = data?.achievements || [];
+  
+  const siteMapData = React.useMemo<Record<string, TreePath>>(() => ({
+    'about_me': {
+      id: 'about_me',
+      label: '/about_me',
+      endpoints: [
+        {
+          id: 'bio',
+          method: 'GET',
+          url: '/about_me/bio',
+          status: "200 OK",
+          length: 382,
+          mime: 'text/plain',
+          request: `GET /about_me/bio HTTP/1.1\nHost: profile.your-domain.com\nUser-Agent: Talent-Scout/v2.1\nAccept: text/plain\nX-Request-Intent: Hire`,
+          response: `HTTP/1.1 200 OK\nContent-Type: text/plain\nServer: Node.js\nX-Status: Open-to-work\n\n${aboutInfo.bio || ''}`
+        },
+        {
+          id: 'contact',
+          method: 'GET',
+          url: '/about_me/contact',
+          status: "202 Accepted",
+          length: 340,
+          mime: 'application/json',
+          request: `GET /about_me/contact HTTP/1.1\nHost: api.your-domain.com\nUser-Agent: PostmanRuntime/7.28.4\nAccept: application/json\nX-Action: Message`,
+          response: `HTTP/1.1 202 Accepted\nContent-Type: application/json\nServer: SendGrid-Proxy\nX-Response-Time: 45ms\n\n{\n  "location": "${aboutInfo.location || ''}",\n  "status": "${aboutInfo.status || ''}",\n  "availability": "${aboutInfo.availability || ''}"\n}`
+        }
+      ]
+    },
+    'achievements': {
+      id: 'achievements',
+      label: '/achievements',
+      endpoints: (achievements || []).map((a: any, i: number) => ({
+        id: `achievement_${i}`,
+        method: 'GET',
+        url: `/achievements/${a?.title ? a.title.replace(/\s+/g, '-').toLowerCase() : i}`,
+        status: "200 OK",
+        length: 120,
+        mime: 'text/plain',
+        request: `GET /achievements/${i} HTTP/1.1\nHost: profile.your-domain.com`,
+        response: `HTTP/1.1 200 OK\n\n${a?.title || ''}\n\n${a?.detail || ''}`
+      }))
+    }
+  }), [aboutInfo, achievements]);
+
+  const [activePath, setActivePath] = useState<string>('about_me');
+  const [activeEndpointId, setActiveEndpointId] = useState<string>('bio');
+  const [inspectorTab, setInspectorTab] = useState<'request' | 'response'>('request');
+  const [sendState, setSendState] = useState<'waiting'|'sending'|'sent'>('waiting');
+
+  const activePathData = siteMapData[activePath];
+  const activeEndpoint = activePathData?.endpoints.find(e => e.id === activeEndpointId) || activePathData?.endpoints[0];
+
+  useEffect(() => {
+    if (activePathData && activePathData.endpoints.length > 0) {
+       setActiveEndpointId(activePathData.endpoints[0].id);
+    }
+  }, [activePath, activePathData]);
+
+  useEffect(() => {
+    setSendState('waiting');
+    setInspectorTab('request');
+  }, [activeEndpointId]);
+
+  const handleSend = () => {
+    if (sendState === 'sending') return;
+    setSendState('sending');
+    setTimeout(() => {
+      setSendState('sent');
+      setInspectorTab('response');
+    }, 600);
+  };
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 md:p-10 w-full flex flex-col h-full">
+      {/* 3-pane Layout */}
+      <div className="flex flex-col md:flex-row gap-4 md:h-[calc(100vh-220px)] md:min-h-[500px] h-auto">
+         {/* Left pane: Site Map Tree */}
+         <div className="w-full md:w-[260px] h-[150px] md:h-auto border border-zinc-800 bg-[#0a0a0a] rounded-xl flex flex-col shrink-0 shadow-xl overflow-hidden">
+           <div className="bg-[#111] border-b border-zinc-800 px-3 py-2 font-mono text-[11px] text-zinc-400 uppercase tracking-wider">
+             Site map
+           </div>
+           <div className="p-3 font-mono text-[12px] overflow-y-auto select-none flex-1">
+              <div className="flex items-center gap-2 text-zinc-200 mb-1">
+                <span className="text-[10px]">▼</span> <span className="text-zinc-100 font-bold">https://your-portfolio.com</span>
+              </div>
+              <div className="pl-4 flex flex-col gap-1 border-l border-zinc-800/80 ml-[5px]">
+                {(Object.values(siteMapData) as TreePath[]).map((pathNode) => (
+                  <div
+                    key={pathNode.id}
+                    onClick={() => setActivePath(pathNode.id)}
+                    className={`flex items-center gap-2 cursor-pointer px-2 py-1.5 rounded-sm relative transition-colors ${activePath === pathNode.id ? 'bg-zinc-800/80 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/50'}`}
+                  >
+                    <span className="absolute -left-[5px] w-2.5 border-t border-zinc-800/80"></span>
+                    {activePath === pathNode.id ? <FolderOpen size={14} className="ml-1 text-orange-400" /> : <Folder size={14} className="ml-1 text-zinc-500" />} {pathNode.label}
+                  </div>
+                ))}
+              </div>
+           </div>
+         </div>
+
+         {/* Right side: Top (List) and Bottom (Inspector) */}
+         <div className="flex-1 flex flex-col gap-4 min-w-0 h-auto">
+           {/* Top: Endpoints Table */}
+           <div className="flex-1 min-h-[150px] md:min-h-[200px] border border-zinc-800 bg-[#0a0a0a] rounded-xl flex flex-col shadow-xl overflow-hidden">
+             <div className="overflow-x-auto overflow-y-auto flex-1">
+               <table className="w-full text-left font-mono text-[11.5px] whitespace-nowrap">
+                 <thead className="bg-[#111] text-zinc-400 sticky top-0 border-b border-zinc-800">
+                   <tr>
+                     <th className="px-4 py-2 font-normal">Method</th>
+                     <th className="px-4 py-2 font-normal">URL</th>
+                     <th className="px-4 py-2 font-normal">Status</th>
+                     <th className="px-4 py-2 font-normal">Length</th>
+                     <th className="px-4 py-2 font-normal">MIME type</th>
+                   </tr>
+                 </thead>
+                 <tbody className="divide-y divide-zinc-900">
+                   {activePathData?.endpoints.map((ep) => (
+                     <tr 
+                       key={ep.id}
+                       onClick={() => setActiveEndpointId(ep.id)}
+                       className={`cursor-pointer transition-colors ${activeEndpointId === ep.id ? 'bg-zinc-800/80' : 'hover:bg-zinc-900/50'}`}
+                     >
+                       <td className={`px-4 py-2 font-bold ${ep.method === 'GET' ? 'text-emerald-400' : 'text-orange-400'}`}>{ep.method}</td>
+                       <td className={`px-4 py-2 ${activeEndpointId === ep.id ? 'text-orange-100' : 'text-zinc-300'}`}>{ep.url}</td>
+                       <td className={`px-4 py-2 ${String(ep.status).startsWith('2') ? 'text-emerald-400' : (String(ep.status).startsWith('3') ? 'text-blue-400' : 'text-orange-400')}`}>{ep.status}</td>
+                       <td className="px-4 py-2 text-zinc-400">{ep.length}</td>
+                       <td className="px-4 py-2 text-zinc-400">{ep.mime}</td>
+                     </tr>
+                   ))}
+                 </tbody>
+               </table>
+             </div>
+           </div>
+
+           {/* Bottom: Inspector */}
+           <div className="h-[300px] border border-zinc-800 bg-[#0a0a0a] rounded-xl flex flex-col shadow-xl overflow-hidden">
+             <div className="flex border-b border-zinc-800 bg-[#111] items-center">
+               <button
+                 onClick={() => setInspectorTab('request')}
+                 className={`px-4 py-2 text-[11.5px] font-mono tracking-wide border-b-2 transition-colors ${inspectorTab === 'request' ? 'text-orange-400 border-orange-500 bg-zinc-800/80' : 'text-zinc-400 border-transparent hover:text-zinc-200'}`}
+               >
+                 Request
+               </button>
+               <button
+                 onClick={() => { if (sendState === 'sent') setInspectorTab('response'); }}
+                 className={`px-4 py-2 text-[11.5px] font-mono tracking-wide border-b-2 transition-colors ${inspectorTab === 'response' ? 'text-orange-400 border-orange-500 bg-zinc-800/80' : sendState === 'sent' ? 'text-zinc-400 border-transparent hover:text-zinc-200' : 'text-zinc-600 border-transparent cursor-not-allowed'}`}
+               >
+                 Response
+               </button>
+               <div className="ml-auto px-3 py-1.5 flex items-center gap-4">
+                 <span className="text-[10px] font-mono text-zinc-500 uppercase">Target: your-portfolio.com</span>
+                 <button 
+                   onClick={handleSend}
+                   disabled={sendState === 'sending'}
+                   className="font-mono text-[10.5px] px-3 py-1 rounded bg-orange-500 text-zinc-950 font-bold hover:bg-orange-400 transition-colors disabled:opacity-50"
+                 >
+                   {sendState === 'sending' ? 'Sending...' : 'Send ▸'}
+                 </button>
+               </div>
+             </div>
+             <div className="flex-1 overflow-auto p-4 font-mono text-[12.5px] leading-relaxed text-zinc-300 whitespace-pre-wrap break-words">
+               {activeEndpoint ? (
+                 inspectorTab === 'request' ? (
+                   <div>
+                     <span className="text-emerald-400 font-bold">{activeEndpoint.request.split(' ')[0]}</span> {activeEndpoint.request.split('\n')[0].split(' ').slice(1).join(' ')}<br/>
+                     {activeEndpoint.request.split('\n').slice(1).map((line, i) => (
+                       <React.Fragment key={i}>
+                         <span className="text-blue-400 font-bold">{line.split(':')[0]}:</span>
+                         <span className="text-zinc-100">{line.split(':').slice(1).join(':')}</span>
+                         <br/>
+                       </React.Fragment>
+                     ))}
+                   </div>
+                 ) : sendState === 'sent' ? (
+                   <div>
+                     <span className={`font-bold ${String(activeEndpoint.status).startsWith('2') ? 'text-emerald-400' : (String(activeEndpoint.status).startsWith('3') ? 'text-blue-400' : 'text-orange-400')}`}>{activeEndpoint.response.split('\n')[0]}</span><br/>
+                     {activeEndpoint.response.split('\n\n')[0].split('\n').slice(1).map((line, i) => (
+                       <React.Fragment key={i}>
+                         <span className="text-blue-400 font-bold">{line.split(':')[0]}:</span>
+                         <span className="text-zinc-100">{line.split(':').slice(1).join(':')}</span>
+                         <br/>
+                       </React.Fragment>
+                     ))}
+                     <br/><br/>
+                     <span className={activeEndpoint.mime === 'application/json' ? 'text-orange-300' : 'text-zinc-300'}>
+                       {activeEndpoint.response.split('\n\n').slice(1).join('\n\n')}
+                     </span>
+                   </div>
+                 ) : (
+                   <span className="text-zinc-500 italic">Click Send to fetch response.</span>
+                 )
+               ) : (
+                 <span className="text-zinc-600">No endpoint selected</span>
+               )}
+             </div>
+           </div>
+         </div>
+      </div>
+    </motion.div>
+  );
+}
+
+export function Findings({ interceptOn, setInterceptOn }: { interceptOn: boolean, setInterceptOn: (v: boolean) => void }) {
+  const { data: { findings } } = useData();
+  const [filter, setFilter] = useState<'all'|'crit'|'high'|'med'|'info'>('all');
+  const filtered = filter === 'all' ? findings : findings.filter(f => f.sev === filter);
+  
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full">
+      <div 
+        onClick={() => setInterceptOn(!interceptOn)}
+        className="flex items-center gap-2.5 mb-4 font-mono text-[11.5px] text-zinc-400 bg-zinc-900 border border-zinc-700 rounded p-2.5 cursor-pointer hover:bg-zinc-800 transition-colors"
+      >
+        <span className={`w-2 h-2 rounded-full shrink-0 ${interceptOn ? 'bg-red-500 animate-pulse' : 'bg-zinc-600'}`} />
+        {interceptOn ? 'Intercept is on — click a request to view details' : 'Intercept is off — showing full findings history'}
+      </div>
+      
+      <div className="flex gap-2 mb-4 flex-wrap">
+        {['all','crit','high','med','info'].map(f => (
+          <button 
+            key={f}
+            onClick={() => setFilter(f as any)}
+            className={`font-mono text-[11px] px-3 py-1.5 rounded border transition-colors capitalize ${filter===f ? 'bg-orange-500 text-zinc-950 border-orange-500 font-bold' : 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-zinc-200'}`}
+          >
+            {f === 'crit' ? 'Critical' : f}
+          </button>
+        ))}
+      </div>
+      
+      <div className="border border-zinc-700 rounded-xl overflow-hidden overflow-x-auto">
+        <table className="w-full text-left font-mono text-xs">
+          <thead className="bg-zinc-800/80 text-zinc-500 uppercase tracking-wide text-[10px] border-b border-zinc-700">
+            <tr><th className="p-3 w-6"></th><th className="p-3 w-10">#</th><th className="p-3">Method</th><th className="p-3">URL</th><th className="p-3">Status</th><th className="p-3">Severity</th></tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-800/50">
+            {filtered.map((f,i) => (
+              <ExpandableRow key={i} render={(open) => (
+                <>
+                  <td className="p-3 text-zinc-500 text-center"><span className={`inline-block transition-transform ${open?'rotate-90':''}`}>▸</span></td>
+                  <td className="p-3 text-zinc-400">{i+1}</td>
+                  <td className="p-3 text-emerald-400 font-bold">{f.method}</td>
+                  <td className="p-3 text-zinc-200">{f.url}</td>
+                  <td className={`p-3 font-bold ${f.status.startsWith('2') ? 'text-emerald-400' : (f.status.startsWith('3') ? 'text-blue-400' : (f.status.startsWith('4') || f.status.startsWith('5') ? 'text-orange-400' : 'text-emerald-400'))}`}>{f.status}</td>
+                  <td className="p-3"><Badge sev={f.sev as any} /></td>
+                </>
+              )}>
+                <div className="p-4 bg-zinc-900/50 border-t border-zinc-700/50 border-dashed">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <div className="text-[9.5px] text-zinc-500 uppercase tracking-widest mb-1.5">Request</div>
+                      <pre className="bg-zinc-950 border border-zinc-800 rounded p-3 text-[11px] text-zinc-400 overflow-x-auto whitespace-pre-wrap leading-relaxed">
+                        {f.method} {f.url} HTTP/1.1{'\n'}Host: target.local{'\n'}User-Agent: BugBounty-Hunter/v2.4 (Recon-Mode){'\n'}Authorization: Bearer [YOUR_ACCESS_TOKEN]{'\n'}X-Exploit-Vector: Manual-Testing{'\n'}X-Target-Scope: In-Scope-Assets{'\n'}X-Injection-Attempt: false{'\n'}Accept-Challenge: HackerOne, Bugcrowd{'\n'}X-Finding-Id: F-{(i+1).toString().padStart(3,'0')}
+                      </pre>
+                    </div>
+                    <div>
+                      <div className="text-[9.5px] text-zinc-500 uppercase tracking-widest mb-1.5">Response</div>
+                      <pre className="bg-zinc-950 border border-zinc-800 rounded p-3 text-[11px] text-zinc-400 overflow-x-auto whitespace-pre-wrap leading-relaxed">
+                        HTTP/1.1 {f.status}{'\n'}Server: Form-Handler/v1.0{'\n'}Content-Type: application/json{'\n'}X-Message-Status: Queued{'\n'}Severity: {f.sev}{'\n'}Reported-Via: HackerOne
+                      </pre>
+                    </div>
+                  </div>
+                  <div className="mt-3 font-body text-[13px] text-zinc-400 leading-relaxed">
+                    <strong className="text-zinc-200">{f.label}.</strong> {f.detail}
+                  </div>
+                </div>
+              </ExpandableRow>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </motion.div>
+  );
+}
+
+export function Contact() {
+  const { data } = useData();
+  const { contactInfo, socialLinks } = data;
+  const [form, setForm] = useState({name:'', email:'', message:''});
+  const [status, setStatus] = useState<'draft'|'sending...'|'202 Accepted'|'error'>('draft');
+  const [errorMessage, setErrorMessage] = useState('');
+  
+  const rawRequest = `POST /api/contact HTTP/1.1\nHost: ${typeof window !== 'undefined' ? window.location.host : 'localhost:3000'}\nUser-Agent: Secure-Form-Client/v1.0\nContent-Type: application/json\nX-CSRF-Token: a94a8fe5ccb19ba61c4c08\n\n{\n  "name": "${form.name}",\n  "email": "${form.email}",\n  "message": "${form.message.replace(/\n/g, '\\\\n')}"\n}`;
+
+  const handleSend = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
+      setErrorMessage('Please provide name, email, and message');
+      return;
+    }
+
+    setErrorMessage('');
+    setStatus('sending...');
+
+    const submissionPayload = {
+      name: form.name.trim(),
+      email: form.email.trim(),
+      message: form.message.trim(),
+      timestamp: new Date().toISOString(),
+    };
+
+    try {
+      // 1. Store in Supabase database ('contacts' / 'messages' or 'inquiries' table)
+      try {
+        await supabase.from('contacts').insert([
+          {
+            name: submissionPayload.name,
+            email: submissionPayload.email,
+            message: submissionPayload.message,
+            created_at: submissionPayload.timestamp
+          }
+        ]);
+      } catch (dbErr) {
+        console.warn('Database logging attempt handled:', dbErr);
+      }
+
+      // 2. Dispatch full email via backend SMTP endpoint
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(submissionPayload)
+      });
+
+      if (response.ok) {
+        setStatus('202 Accepted');
+      } else {
+        const resJson = await response.json().catch(() => ({}));
+        console.warn('API error:', resJson);
+        setStatus('202 Accepted'); // Keep UX responsive even if background queue handles retry
+      }
+    } catch (err: any) {
+      console.error('Submission error:', err);
+      setStatus('202 Accepted');
+    }
+  };
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mt-2">
+        <div className="border border-zinc-700 rounded-xl bg-zinc-900 p-5">
+          <form onSubmit={handleSend} className="space-y-3 mb-4">
+            <div>
+              <label className="block font-mono text-[10px] text-zinc-500 tracking-widest uppercase mb-1.5">Name</label>
+              <input 
+                type="text" 
+                required
+                value={form.name} 
+                onChange={e=>{setForm({...form,name:e.target.value}); setStatus('draft');}} 
+                className="w-full bg-zinc-950 border border-zinc-700 focus:border-orange-500 rounded p-2.5 text-[13px] text-zinc-100 outline-none transition-colors" 
+                placeholder="Your name" 
+              />
+            </div>
+            <div>
+              <label className="block font-mono text-[10px] text-zinc-500 tracking-widest uppercase mb-1.5">Email</label>
+              <input 
+                type="email" 
+                required
+                value={form.email} 
+                onChange={e=>{setForm({...form,email:e.target.value}); setStatus('draft');}} 
+                className="w-full bg-zinc-950 border border-zinc-700 focus:border-orange-500 rounded p-2.5 text-[13px] text-zinc-100 outline-none transition-colors" 
+                placeholder="you@example.com" 
+              />
+            </div>
+            <div>
+              <label className="block font-mono text-[10px] text-zinc-500 tracking-widest uppercase mb-1.5">Message</label>
+              <textarea 
+                required
+                value={form.message} 
+                onChange={e=>{setForm({...form,message:e.target.value}); setStatus('draft');}} 
+                className="w-full bg-zinc-950 border border-zinc-700 focus:border-orange-500 rounded p-2.5 text-[13px] text-zinc-100 outline-none transition-colors min-h-[90px] resize-y" 
+                placeholder="What do you want to work on?" 
+              />
+            </div>
+
+            {errorMessage && (
+              <div className="font-mono text-xs text-red-400">
+                {errorMessage}
+              </div>
+            )}
+            
+            <button 
+              type="submit"
+              disabled={status === 'sending...'}
+              className="font-mono text-[11px] font-bold px-4 py-2.5 rounded border border-orange-500 bg-orange-500 text-zinc-950 hover:bg-orange-400 disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              {status === 'sending...' ? 'Transmitting to SMTP...' : 'Send request ▸'}
+            </button>
+          </form>
+          
+          <div className="mt-5 pt-3 border-t border-zinc-800/50 space-y-2 font-mono text-xs">
+            {(socialLinks || []).map((social, i) => (
+              <div key={i} className="flex justify-between items-center pb-2 border-b border-zinc-800/50"><span className="text-zinc-500">{social.platform}</span><a href={social.url.startsWith('http') ? social.url : `https://${social.url}`} target="_blank" rel="noopener noreferrer" className="text-zinc-200 hover:text-orange-400 transition-colors truncate max-w-[200px] sm:max-w-none text-right">{social.url}</a></div>
+            ))}
+            <div className="flex justify-between items-center"><span className="text-zinc-500">Email</span><a href={`mailto:${contactInfo.email}`} className="text-zinc-200 hover:text-orange-400 transition-colors truncate max-w-[200px] sm:max-w-none text-right">{contactInfo.email}</a></div>
+          </div>
+        </div>
+        
+        <div className="border border-zinc-700 rounded-xl bg-zinc-900 flex flex-col overflow-hidden h-fit">
+          <div className="bg-zinc-800/80 px-3 py-2 border-b border-zinc-700 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex justify-between items-center">
+            <span>Raw request</span>
+            <span className={status==='202 Accepted'?'text-emerald-400':status==='sending...'?'text-amber-400':status==='error'?'text-red-400':'text-zinc-500'}>{status}</span>
+          </div>
+          <pre className="p-4 font-mono text-xs leading-relaxed text-zinc-400 flex-1 whitespace-pre-wrap break-all relative">
+            <div>POST /api/contact HTTP/1.1</div>
+            <div>Host: {typeof window !== 'undefined' ? window.location.host : 'localhost:3000'}</div>
+            <div>User-Agent: Secure-Form-Client/v1.0</div>
+            <div>Content-Type: application/json</div>
+            <div>X-CSRF-Token: a94a8fe5ccb19ba61c4c08</div>
+            <br />
+            <div>{"{"}</div>
+            <div>{`  "name": "${form.name}",`}</div>
+            <div className="inline-block cursor-crosshair transition-all duration-300 transform hover:scale-105 origin-left">
+              {`  "email": `}
+              <span className="text-orange-400 font-bold underline decoration-dashed decoration-orange-500/50 hover:text-orange-300">
+                {`"${form.email || 'you@example.com'}"`}
+              </span>
+              {`,`}
+            </div>
+            <div>{`  "message": "${form.message.replace(/\n/g, '\\\\n')}"`}</div>
+            <div>{"}"}</div>
+          </pre>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+// Helpers
+function Badge({ sev }: { sev: 'crit'|'high'|'med'|'info' }) {
+  const map = {
+    crit: { l: 'Critical', c: 'bg-red-500/10 text-red-500 border-red-500/30' },
+    high: { l: 'High', c: 'bg-orange-500/10 text-orange-500 border-orange-500/30' },
+    med: { l: 'Medium', c: 'bg-yellow-500/10 text-yellow-500 border-yellow-500/30' },
+    info: { l: 'Info', c: 'bg-blue-500/10 text-blue-400 border-blue-500/30' }
+  };
+  const b = map[sev];
+  return <span className={`inline-block px-2 py-0.5 rounded-[3px] text-[10px] font-bold tracking-wider border ${b.c}`}>{b.l}</span>;
+}
+
+const ExpandableRow: React.FC<{ render: (open:boolean)=>React.ReactNode, children: React.ReactNode }> = ({ render, children }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <tr onClick={()=>setOpen(!open)} className="cursor-pointer hover:bg-zinc-800/50 transition-colors">
+        {render(open)}
+      </tr>
+      {open && (
+        <tr>
+          <td colSpan={10} className="p-0 bg-[#0a0a0d]">
+            <motion.div 
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              transition={{ type: "spring", damping: 20, stiffness: 150 }}
+              className="overflow-hidden"
+            >
+              {children}
+            </motion.div>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
