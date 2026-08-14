@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import * as defaultData from '../data';
-import { supabase } from '../supabase';
+import { supabase, isSupabaseConfigured } from '../supabase';
 
 export type PortfolioData = typeof defaultData;
 
@@ -90,6 +90,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const fetchSupabaseData = async () => {
       try {
+        if (!isSupabaseConfigured) {
+          throw new Error('Supabase not configured');
+        }
         const { data: row, error } = await supabase
           .from('portfolio')
           .select('content')
