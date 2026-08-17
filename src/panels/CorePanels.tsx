@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Folder, FolderOpen, ChevronDown } from 'lucide-react';
+import { Folder, FolderOpen, ChevronDown, Linkedin, Github, Twitter, Instagram, MessageCircle } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { supabase } from '../supabase';
 
@@ -209,6 +209,14 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
                 </span>
                 <span className="text-[10px] text-emerald-400/80 group-hover/hire:text-emerald-200 transition-colors">✨</span>
               </button>
+            </span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Socials:</span>{' '}
+            <span className="inline-flex items-center gap-3 align-middle bg-zinc-900/50 px-2 py-1 rounded-md border border-zinc-800/80">
+              <a href="https://in.linkedin.com/in/gowtham-s-528631249" target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-[#0A66C2] transition-colors hover:scale-110 transform duration-200" title="LinkedIn"><Linkedin className="w-4 h-4" /></a>
+              <a href="https://github.com/sGowthamhacker/" target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-white transition-colors hover:scale-110 transform duration-200" title="GitHub"><Github className="w-4 h-4" /></a>
+              <a href="https://x.com/hackers_00?t=7NOXZfGHFA37-FPR-iaraA&s=09" target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-[#1DA1F2] transition-colors hover:scale-110 transform duration-200" title="X (Twitter)"><Twitter className="w-4 h-4" /></a>
+              <a href="https://www.instagram.com/gow.tham__rk?utm_source=qr&igsh=NWpveGJ6eXZ0bWM3" target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-[#E1306C] transition-colors hover:scale-110 transform duration-200" title="Instagram"><Instagram className="w-4 h-4" /></a>
+              <a href="https://wa.me/919346082957" target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-[#25D366] transition-colors hover:scale-110 transform duration-200" title="WhatsApp"><MessageCircle className="w-4 h-4" /></a>
             </span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Status:</span> <span className="text-[#34d399] font-bold">{dashboardInfo.status}</span>
           </pre>

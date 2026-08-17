@@ -128,7 +128,7 @@ export function Education() {
           lines.push({ lNum: null, rNum: rCounter++, lType: 'emp', rType: 'add', lCode: '', rCode: `  - degree: ${ed.degree || ''}` });
           lines.push({ lNum: null, rNum: rCounter++, lType: 'emp', rType: 'add', lCode: '', rCode: `    institution: ${ed.institution || ''}` });
           lines.push({ lNum: null, rNum: rCounter++, lType: 'emp', rType: 'add', lCode: '', rCode: `    timeline: ${ed.timeline || ''}` });
-          lines.push({ lNum: null, rNum: rCounter++, lType: 'emp', rType: 'add', lCode: '', rCode: `    ${scoreFormatted}` });
+          lines.push({ lNum: null, rNum: rCounter++, lType: 'emp', rType: 'add', lCode: ``, rCode: `    ${scoreFormatted}` });
         } else {
           lines.push({ lNum: lCounter++, rNum: rCounter++, lType: 'ctx', rType: 'ctx', lCode: `  - degree: ${ed.degree || ''}`, rCode: `  - degree: ${ed.degree || ''}` });
           lines.push({ lNum: lCounter++, rNum: rCounter++, lType: 'ctx', rType: 'ctx', lCode: `    institution: ${ed.institution || ''}`, rCode: `    institution: ${ed.institution || ''}` });
@@ -138,22 +138,12 @@ export function Education() {
       });
     }
 
-    // Experiences (Current/New addition in target profile)
-    if (experiences && experiences.length > 0) {
-      lines.push({ lNum: null, rNum: rCounter++, lType: 'emp', rType: 'add', lCode: '', rCode: 'experience:' });
-      experiences.forEach(exp => {
-        lines.push({ lNum: null, rNum: rCounter++, lType: 'emp', rType: 'add', lCode: '', rCode: `  - role: ${exp.role || ''}` });
-        lines.push({ lNum: null, rNum: rCounter++, lType: 'emp', rType: 'add', lCode: '', rCode: `    org: ${exp.company || ''}` });
-        lines.push({ lNum: null, rNum: rCounter++, lType: 'emp', rType: 'add', lCode: '', rCode: `    timeline: ${exp.period || ''}` });
-      });
-    }
-
     return lines;
-  }, [dashboardInfo, experiences, educationList]);
+  }, [dashboardInfo, educationList]);
 
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 md:p-10 w-full flex flex-col h-full">
-      <div className="border border-zinc-700 rounded-lg bg-zinc-950 overflow-hidden flex flex-col w-full shadow-2xl">
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 md:p-10 w-full flex flex-col h-full gap-6 overflow-y-auto">
+      <div className="border border-zinc-700 rounded-lg bg-zinc-950 overflow-hidden flex flex-col w-full shadow-2xl shrink-0">
         {/* Diff Header */}
         <div className="bg-zinc-900 border-b border-zinc-700 flex flex-wrap items-center justify-between text-zinc-400 font-mono text-[11px] px-3 sm:px-4 py-2.5 sm:py-3 gap-2">
            <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[10px] sm:text-xs">

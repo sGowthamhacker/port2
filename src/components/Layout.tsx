@@ -1,4 +1,4 @@
-import { Search, Home, Settings, Moon, Sun, Check, Monitor, Menu, X } from 'lucide-react';
+import { Search, Home, Settings, Moon, Sun, Check, Monitor, Menu, X, Github, Instagram, Mail, MessageCircle, Twitter, Linkedin } from 'lucide-react';
 import { TabId } from '../types';
 import { useData } from '../context/DataContext';
 import { useEffect, useState, useRef } from 'react';
@@ -333,8 +333,12 @@ export function Sidebar({ activeTab, setActiveTab }: { activeTab: TabId, setActi
 export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolean, setInterceptOn: (val: boolean) => void }) {
   const [reqCount, setReqCount] = useState(6);
   const [lastReq, setLastReq] = useState('—');
+  const [hostname, setHostname] = useState('localhost');
   
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setHostname(window.location.hostname);
+    }
     const paths = ["/target/about","/proxy/findings","/repeater/projects","/sequencer/certifications","/decoder/tech-stack","/comparer/education","/extensions/blog"];
     const interval = setInterval(() => {
       const p = paths[Math.floor(Math.random()*paths.length)];
@@ -355,8 +359,32 @@ export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolea
       </button>
       <div className="flex items-center gap-1.5">Requests: <span className="text-zinc-200">{reqCount}</span></div>
       <div className="flex items-center gap-1.5">Last: <span className="text-zinc-200">{lastReq}</span></div>
-      <div className="flex items-center gap-1.5">Scope: your-domain.com</div>
-      <div className="ml-auto flex items-center gap-1.5 text-zinc-500">Portfolio UI — built for your-domain.com</div>
+      <div className="flex items-center gap-1.5">
+        Scope: <a href={`https://${hostname}`} target="_blank" rel="noreferrer" className="hover:text-zinc-200 transition-colors underline decoration-zinc-700 underline-offset-2 hover:decoration-zinc-400">{hostname}</a>
+      </div>
+      <div className="ml-auto flex items-center gap-4 text-zinc-500">
+        <span className="hidden sm:inline">Portfolio UI — built for {hostname}</span>
+        <div className="flex items-center gap-3 border-l border-zinc-800 pl-4">
+          <a href="mailto:gowthamgowtham7672@gmail.com" target="_blank" rel="noreferrer" className="hover:text-[#EA4335] transition-colors" title="Email">
+            <Mail className="w-3.5 h-3.5" />
+          </a>
+          <a href="https://in.linkedin.com/in/gowtham-s-528631249" target="_blank" rel="noreferrer" className="hover:text-[#0A66C2] transition-colors" title="LinkedIn">
+            <Linkedin className="w-3.5 h-3.5" />
+          </a>
+          <a href="https://github.com/sGowthamhacker/" target="_blank" rel="noreferrer" className="hover:text-white transition-colors" title="GitHub">
+            <Github className="w-3.5 h-3.5" />
+          </a>
+          <a href="https://x.com/hackers_00?t=7NOXZfGHFA37-FPR-iaraA&s=09" target="_blank" rel="noreferrer" className="hover:text-[#1DA1F2] transition-colors" title="X (Twitter)">
+            <Twitter className="w-3.5 h-3.5" />
+          </a>
+          <a href="https://www.instagram.com/gow.tham__rk?utm_source=qr&igsh=NWpveGJ6eXZ0bWM3" target="_blank" rel="noreferrer" className="hover:text-[#E1306C] transition-colors" title="Instagram">
+            <Instagram className="w-3.5 h-3.5" />
+          </a>
+          <a href="https://wa.me/919346082957" target="_blank" rel="noreferrer" className="hover:text-[#25D366] transition-colors" title="WhatsApp">
+            <MessageCircle className="w-3.5 h-3.5" />
+          </a>
+        </div>
+      </div>
     </div>
   );
 }
