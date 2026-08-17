@@ -405,7 +405,7 @@ export function AdminPanel() {
   const handleAddItem = (category: string, template: any) => {
     const newData = { ...localData } as any;
     const currentList = newData[category] || [];
-    newData[category] = [...currentList, JSON.parse(JSON.stringify(template))];
+    newData[category] = [JSON.parse(JSON.stringify(template)), ...currentList];
     setLocalData(newData);
     updateData(newData).catch(() => {});
   };
