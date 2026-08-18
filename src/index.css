@@ -27,6 +27,14 @@
   @apply bg-zinc-500;
 }
 
+.scrollbar-hide::-webkit-scrollbar {
+    display: none;
+}
+.scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
 /* Fix image inversion when light mode is active */
 html.theme-light img,
 html.theme-light video {

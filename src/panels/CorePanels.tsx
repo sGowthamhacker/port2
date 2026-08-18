@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Folder, FolderOpen, ChevronDown, Linkedin, Github, Twitter, Instagram, MessageCircle } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import { Folder, FolderOpen, ChevronDown, Linkedin, Github, Twitter, Instagram, MessageCircle, Lock, Network, Activity, ShieldCheck } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { supabase } from '../supabase';
 
@@ -102,9 +103,9 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full">
       <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 mt-2 w-full items-start">
         <div className="flex-1 min-w-[300px]">
-          <div className="flex flex-col md:flex-row md:items-center gap-6 mb-6">
+          <div className="grid grid-cols-[auto_1fr] items-center gap-6 mb-6">
             {dashboardInfo.avatarUrl && (
-              <div className="relative w-24 h-24 md:w-28 md:h-28 shrink-0">
+              <div className="relative w-24 h-24 md:w-28 md:h-28 self-start row-span-2">
                 <img 
                   src={dashboardInfo.avatarUrl} 
                   alt="Profile" 
@@ -113,7 +114,7 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
                 />
               </div>
             )}
-            <div>
+            <div className="self-center">
               <h1 className="font-sans text-4xl md:text-5xl font-bold leading-tight mb-2 text-zinc-100">
                 <DecryptedText text={dashboardInfo.name || "Gowtham S"} delay={100} speed={20} />
               </h1>
@@ -355,7 +356,7 @@ export function About() {
            <div className="bg-[#111] border-b border-zinc-800 px-3 py-2 font-mono text-[11px] text-zinc-400 uppercase tracking-wider">
              Site map
            </div>
-           <div className="p-3 font-mono text-[12px] overflow-y-auto select-none flex-1">
+           <div className="p-3 font-mono text-[12px] overflow-y-auto scrollbar-hide select-none flex-1">
               <div className="flex items-center gap-2 text-zinc-200 mb-1">
                 <span className="text-[10px]">▼</span> <span className="text-zinc-100 font-bold">https://your-portfolio.com</span>
               </div>
@@ -378,7 +379,7 @@ export function About() {
          <div className="flex-1 flex flex-col gap-4 min-w-0 h-auto">
            {/* Top: Endpoints Table */}
            <div className="flex-1 min-h-[150px] md:min-h-[200px] border border-zinc-800 bg-[#0a0a0a] rounded-xl flex flex-col shadow-xl overflow-hidden">
-             <div className="overflow-x-auto overflow-y-auto flex-1">
+             <div className="overflow-x-auto overflow-y-auto scrollbar-hide flex-1">
                <table className="w-full text-left font-mono text-[11.5px] whitespace-nowrap">
                  <thead className="bg-[#111] text-zinc-400 sticky top-0 border-b border-zinc-800">
                    <tr>
@@ -434,7 +435,7 @@ export function About() {
                  </button>
                </div>
              </div>
-             <div className="flex-1 overflow-auto p-4 font-mono text-[12.5px] leading-relaxed text-zinc-300 whitespace-pre-wrap break-words">
+             <div className="flex-1 overflow-auto p-4 font-mono text-[12.5px] leading-relaxed text-zinc-300 whitespace-pre-wrap break-words scrollbar-hide">
                {activeEndpoint ? (
                  inspectorTab === 'request' ? (
                    <div>
@@ -458,9 +459,22 @@ export function About() {
                        </React.Fragment>
                      ))}
                      <br/><br/>
-                     <span className={activeEndpoint.mime === 'application/json' ? 'text-orange-300' : 'text-zinc-300'}>
-                       {activeEndpoint.response.split('\n\n').slice(1).join('\n\n')}
-                     </span>
+                     <div className={activeEndpoint.mime === 'application/json' ? 'text-orange-300' : 'text-zinc-300'}>
+                       <ReactMarkdown
+                         components={{
+                           p: ({node, ...props}) => <p {...props} className="mb-3 whitespace-pre-wrap break-words leading-relaxed" />,
+                           a: ({node, ...props}) => <a {...props} className="text-orange-400 hover:text-orange-300 underline underline-offset-2 decoration-orange-500/30" target="_blank" rel="noreferrer" />,
+                           img: ({node, ...props}) => <img {...props} className="max-w-full rounded-md border border-zinc-700/50 shadow-sm my-3 object-contain max-h-[300px]" />,
+                           ul: ({node, ...props}) => <ul {...props} className="list-disc list-outside ml-4 mb-3 space-y-1" />,
+                           ol: ({node, ...props}) => <ol {...props} className="list-decimal list-outside ml-4 mb-3 space-y-1" />,
+                           li: ({node, ...props}) => <li {...props} className="text-zinc-300" />,
+                           code: ({node, ...props}) => <code {...props} className="bg-zinc-950 px-1.5 py-0.5 rounded text-orange-200 border border-zinc-800 font-mono text-[11.5px]" />,
+                           pre: ({node, ...props}) => <pre {...props} className="bg-zinc-950 p-3 rounded-md border border-zinc-800 overflow-x-auto mb-3 font-mono text-[11.5px] text-zinc-300 scrollbar-hide" />
+                         }}
+                       >
+                         {activeEndpoint.response.split('\n\n').slice(1).join('\n\n')}
+                       </ReactMarkdown>
+                     </div>
                    </div>
                  ) : (
                    <span className="text-zinc-500 italic">Click Send to fetch response.</span>
@@ -535,7 +549,7 @@ export function Findings({ interceptOn, setInterceptOn }: { interceptOn: boolean
                       </pre>
                     </div>
                   </div>
-                  <div className="mt-3 font-body text-[13px] text-zinc-400 leading-relaxed">
+                  <div className="mt-3 font-body text-[13px] text-zinc-400 leading-relaxed whitespace-pre-wrap break-words">
                     <strong className="text-zinc-200">{f.label}.</strong> {f.detail}
                   </div>
                 </div>
@@ -672,30 +686,64 @@ export function Contact() {
           </div>
         </div>
         
-        <div className="border border-zinc-700 rounded-xl bg-zinc-900 flex flex-col overflow-hidden h-fit">
-          <div className="bg-zinc-800/80 px-3 py-2 border-b border-zinc-700 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex justify-between items-center">
-            <span>Raw request</span>
-            <span className={status==='202 Accepted'?'text-emerald-400':status==='sending...'?'text-amber-400':status==='error'?'text-red-400':'text-zinc-500'}>{status}</span>
-          </div>
-          <pre className="p-4 font-mono text-xs leading-relaxed text-zinc-400 flex-1 whitespace-pre-wrap break-all relative">
-            <div>POST /api/contact HTTP/1.1</div>
-            <div>Host: {typeof window !== 'undefined' ? window.location.host : 'localhost:3000'}</div>
-            <div>User-Agent: Secure-Form-Client/v1.0</div>
-            <div>Content-Type: application/json</div>
-            <div>X-CSRF-Token: a94a8fe5ccb19ba61c4c08</div>
-            <br />
-            <div>{"{"}</div>
-            <div>{`  "name": "${form.name}",`}</div>
-            <div className="inline-block cursor-crosshair transition-all duration-300 transform hover:scale-105 origin-left">
-              {`  "email": `}
-              <span className="text-orange-400 font-bold underline decoration-dashed decoration-orange-500/50 hover:text-orange-300">
-                {`"${form.email || 'you@example.com'}"`}
-              </span>
-              {`,`}
+        <div className="flex flex-col gap-5 h-full">
+          <div className="border border-zinc-700 rounded-xl bg-zinc-900 flex flex-col overflow-hidden shrink-0">
+            <div className="bg-zinc-800/80 px-3 py-2 border-b border-zinc-700 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex justify-between items-center">
+              <span>Raw request</span>
+              <span className={status==='202 Accepted'?'text-emerald-400':status==='sending...'?'text-amber-400':status==='error'?'text-red-400':'text-zinc-500'}>{status}</span>
             </div>
-            <div>{`  "message": "${form.message.replace(/\n/g, '\\\\n')}"`}</div>
-            <div>{"}"}</div>
-          </pre>
+            <pre className="p-4 font-mono text-xs leading-relaxed text-zinc-400 flex-1 whitespace-pre-wrap break-all relative">
+              <div>POST /api/contact HTTP/1.1</div>
+              <div>Host: {typeof window !== 'undefined' ? window.location.host : 'localhost:3000'}</div>
+              <div>User-Agent: Secure-Form-Client/v1.0</div>
+              <div>Content-Type: application/json</div>
+              <div>X-CSRF-Token: a94a8fe5ccb19ba61c4c08</div>
+              <br />
+              <div>{"{"}</div>
+              <div>{`  "name": "${form.name}",`}</div>
+              <div className="inline-block cursor-crosshair transition-all duration-300 transform hover:scale-105 origin-left">
+                {`  "email": `}
+                <span className="text-orange-400 font-bold underline decoration-dashed decoration-orange-500/50 hover:text-orange-300">
+                  {`"${form.email || 'you@example.com'}"`}
+                </span>
+                {`,`}
+              </div>
+              <div>{`  "message": "${form.message.replace(/\n/g, '\\\\n')}"`}</div>
+              <div>{"}"}</div>
+            </pre>
+          </div>
+          
+          {/* Decorative Security/Metrics Block */}
+          <div className="border border-zinc-700 rounded-xl bg-zinc-900/50 flex-1 flex flex-col overflow-hidden min-h-[150px] relative">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(249,115,22,0.03)_0%,transparent_100%)] pointer-events-none" />
+            <div className="bg-zinc-800/40 px-3 py-2 border-b border-zinc-800/80 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex justify-between items-center">
+              <span>Secure transmission</span>
+              <div className="flex gap-1">
+                <span className={`w-1.5 h-1.5 rounded-full ${status === 'sending...' ? 'bg-orange-500 animate-pulse' : status === '202 Accepted' ? 'bg-emerald-500' : 'bg-zinc-600'}`}></span>
+                <span className={`w-1.5 h-1.5 rounded-full ${status === '202 Accepted' ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`}></span>
+              </div>
+            </div>
+            <div className="p-5 flex flex-col justify-center h-full gap-4 font-mono text-[11px] text-zinc-400 relative z-10">
+              <div className="flex justify-between items-center border-b border-zinc-800/60 pb-1.5 group">
+                <span className="text-zinc-500 flex items-center gap-2"><Lock size={12} className="text-emerald-400/70 group-hover:text-emerald-400 transition-colors" /> Encryption</span>
+                <span className="text-zinc-300">TLS_AES_256_GCM_SHA384</span>
+              </div>
+              <div className="flex justify-between items-center border-b border-zinc-800/60 pb-1.5 group">
+                <span className="text-zinc-500 flex items-center gap-2"><Network size={12} className="text-blue-400/70 group-hover:text-blue-400 transition-colors" /> Protocol</span>
+                <span className="text-zinc-300">HTTP/2 (h2)</span>
+              </div>
+              <div className="flex justify-between items-center border-b border-zinc-800/60 pb-1.5 group">
+                <span className="text-zinc-500 flex items-center gap-2"><Activity size={12} className="text-orange-400/70 group-hover:text-orange-400 transition-colors" /> Handshake</span>
+                <span className="text-zinc-300">~ 18ms</span>
+              </div>
+              <div className="flex justify-between items-center group pt-1">
+                <span className="text-zinc-500 flex items-center gap-2"><ShieldCheck size={12} className="text-emerald-400/70 group-hover:text-emerald-400 transition-colors" /> Payload verification</span>
+                <span className={status==='202 Accepted'?'text-emerald-400':status==='sending...'?'text-amber-400':status==='error'?'text-red-400':'text-zinc-500'}>
+                  {status === 'draft' ? 'AWAITING' : status === 'sending...' ? 'VERIFYING...' : 'VERIFIED'}
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </motion.div>

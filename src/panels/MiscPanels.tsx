@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import ReactMarkdown from 'react-markdown';
 import { 
   BookOpen, 
   ArrowLeft, 
@@ -23,7 +24,10 @@ import {
   Flame, 
   ArrowRight,
   Code2,
-  Bookmark
+  Bookmark,
+  Twitter,
+  Linkedin,
+  MessageCircle
 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { Eyebrow } from './CorePanels';
@@ -345,74 +349,35 @@ export function Education() {
 
 // Clean custom markdown formatter for writeups & markup lists
 function FormattedArticleContent({ content }: { content: string }) {
-  const blocks = content.split('\n\n');
   return (
     <div className="space-y-4 text-zinc-300">
-      {blocks.map((block, idx) => {
-        const trimmed = block.trim();
-        if (trimmed.startsWith('### ')) {
-          return (
-            <h3 key={idx} className="font-sans font-bold text-lg text-zinc-100 mt-6 mb-2 border-b border-zinc-800 pb-1">
-              {trimmed.replace('### ', '')}
-            </h3>
-          );
-        }
-        if (trimmed.startsWith('## ')) {
-          return (
-            <h2 key={idx} className="font-sans font-bold text-xl text-zinc-100 mt-6 mb-2 border-b border-zinc-800 pb-1">
-              {trimmed.replace('## ', '')}
-            </h2>
-          );
-        }
-        if (trimmed.startsWith('```')) {
-          const lines = trimmed.split('\n');
-          const codeLines = lines.slice(1, lines[lines.length - 1].startsWith('```') ? -1 : undefined).join('\n');
-          return (
-            <div key={idx} className="border border-zinc-800 bg-zinc-950 rounded-lg p-4 font-mono text-xs overflow-x-auto text-orange-300 my-3">
-              <pre className="whitespace-pre-wrap">{codeLines}</pre>
-            </div>
-          );
-        }
-        if (trimmed.startsWith('* ') || trimmed.startsWith('- ')) {
-          const items = trimmed.split('\n').map(l => l.replace(/^[\*\-]\s+/, ''));
-          return (
-            <ul key={idx} className="space-y-2 list-disc list-inside text-zinc-300 pl-2">
-              {items.map((item, itemIdx) => {
-                // Parse bold tags **text**
-                const parts = item.split(/(\*\*.*?\*\*|`.*?`)/g);
-                return (
-                  <li key={itemIdx}>
-                    {parts.map((part, pIdx) => {
-                      if (part.startsWith('**') && part.endsWith('**')) {
-                        return <strong key={pIdx} className="text-zinc-100">{part.slice(2, -2)}</strong>;
-                      }
-                      if (part.startsWith('`') && part.endsWith('`')) {
-                        return <code key={pIdx} className="font-mono text-xs text-orange-300 bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-800">{part.slice(1, -1)}</code>;
-                      }
-                      return <span key={pIdx}>{part}</span>;
-                    })}
-                  </li>
-                );
-              })}
-            </ul>
-          );
-        }
-        // Standard Paragraph
-        const parts = trimmed.split(/(\*\*.*?\*\*|`.*?`)/g);
-        return (
-          <p key={idx} className="leading-relaxed">
-            {parts.map((part, pIdx) => {
-              if (part.startsWith('**') && part.endsWith('**')) {
-                return <strong key={pIdx} className="text-zinc-100">{part.slice(2, -2)}</strong>;
-              }
-              if (part.startsWith('`') && part.endsWith('`')) {
-                return <code key={pIdx} className="font-mono text-xs text-orange-300 bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-800">{part.slice(1, -1)}</code>;
-              }
-              return <span key={pIdx}>{part}</span>;
-            })}
-          </p>
-        );
-      })}
+      <ReactMarkdown
+        components={{
+          h2: ({node, ...props}) => <h2 {...props} className="font-sans font-bold text-xl text-zinc-100 mt-6 mb-2 border-b border-zinc-800 pb-1" />,
+          h3: ({node, ...props}) => <h3 {...props} className="font-sans font-bold text-lg text-zinc-100 mt-6 mb-2 border-b border-zinc-800 pb-1" />,
+          p: ({node, ...props}) => <p {...props} className="leading-relaxed mb-4" />,
+          a: ({node, ...props}) => <a {...props} className="text-orange-400 hover:text-orange-300 underline underline-offset-2 decoration-orange-500/30" target="_blank" rel="noreferrer" />,
+          img: ({node, ...props}) => <img {...props} className="max-w-full h-auto mx-auto rounded-xl border border-zinc-800/80 shadow-2xl my-6 object-contain max-h-[300px] md:max-h-[500px]" />,
+          ul: ({node, ...props}) => <ul {...props} className="space-y-2 list-disc list-outside text-zinc-300 ml-5 mb-4" />,
+          ol: ({node, ...props}) => <ol {...props} className="space-y-2 list-decimal list-outside text-zinc-300 ml-5 mb-4" />,
+          li: ({node, ...props}) => <li {...props} className="text-zinc-300" />,
+          strong: ({node, ...props}) => <strong {...props} className="text-zinc-100 font-bold" />,
+          code: ({node, className, children, ...props}: any) => {
+            const match = /language-(\w+)/.exec(className || '');
+            const isInline = !match && !String(children).includes('\n');
+            if (isInline) {
+              return <code {...props} className="font-mono text-xs text-orange-300 bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-800">{children}</code>;
+            }
+            return (
+              <div className="border border-zinc-800 bg-zinc-950 rounded-lg p-4 font-mono text-xs overflow-x-auto text-orange-300 my-4 scrollbar-hide">
+                <pre className="whitespace-pre-wrap"><code {...props} className={className}>{children}</code></pre>
+              </div>
+            );
+          }
+        }}
+      >
+        {content}
+      </ReactMarkdown>
     </div>
   );
 }
@@ -464,6 +429,21 @@ export function Blog() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState<'top' | 'bottom' | null>(null);
+
+  // Close share menu on click outside (simple global click listener)
+  useEffect(() => {
+    const handleGlobalClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.share-menu-container')) {
+        setShareMenuOpen(null);
+      }
+    };
+    if (shareMenuOpen) {
+      document.addEventListener('click', handleGlobalClick);
+    }
+    return () => document.removeEventListener('click', handleGlobalClick);
+  }, [shareMenuOpen]);
 
   // Scroll to top whenever selected article changes
   useEffect(() => {
@@ -524,6 +504,41 @@ export function Blog() {
     const hasPrev = selectedPostIndex > 0;
     const prevInstalled = hasPrev && installedPosts.has(selectedPostIndex - 1);
     const nextInstalled = hasNext && installedPosts.has(selectedPostIndex + 1);
+
+    const shareUrl = `${window.location.origin}/#blog?title=${encodeURIComponent(currentPost.name)}`;
+    const shareText = `Check out this security research: ${currentPost.name}`;
+
+    const renderShareMenu = (position: 'top' | 'bottom') => (
+      <AnimatePresence>
+        {shareMenuOpen === position && (
+          <motion.div
+            initial={{ opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 5 }}
+            className={`absolute ${position === 'top' ? 'top-full mt-2' : 'bottom-full mb-2'} left-0 md:left-auto md:right-0 w-48 bg-zinc-900 border border-zinc-700 rounded-lg shadow-xl z-50 overflow-hidden font-mono text-left`}
+          >
+            <div className="flex flex-col">
+              <a href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer" onClick={() => setShareMenuOpen(null)} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-800 text-zinc-300 hover:text-orange-400 transition-colors text-xs border-b border-zinc-800">
+                <Twitter className="w-3.5 h-3.5" />
+                <span>Share on X</span>
+              </a>
+              <a href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`} target="_blank" rel="noreferrer" onClick={() => setShareMenuOpen(null)} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-800 text-zinc-300 hover:text-orange-400 transition-colors text-xs border-b border-zinc-800">
+                <Linkedin className="w-3.5 h-3.5" />
+                <span>Share on LinkedIn</span>
+              </a>
+              <a href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText + ' ' + shareUrl)}`} target="_blank" rel="noreferrer" onClick={() => setShareMenuOpen(null)} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-800 text-zinc-300 hover:text-orange-400 transition-colors text-xs border-b border-zinc-800">
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Send via WhatsApp</span>
+              </a>
+              <button onClick={(e) => { e.stopPropagation(); handleCopyLink(currentPost.name); setShareMenuOpen(null); }} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-800 text-zinc-300 hover:text-orange-400 transition-colors text-xs w-full text-left">
+                {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedLink ? 'Link Copied!' : 'Copy Link'}</span>
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    );
 
     // Color theme configuration per article
     const theme = currentPost.colorScheme || 'orange';
@@ -600,14 +615,17 @@ export function Blog() {
           </div>
 
           <div className="flex items-center gap-2 font-mono text-[11px]">
-            <button
-              onClick={() => handleCopyLink(currentPost.name)}
-              className="px-3 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 hover:border-zinc-600 flex items-center gap-1.5 transition-colors"
-              title="Copy article link"
-            >
-              {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5 text-zinc-400" />}
-              <span>{copiedLink ? 'Link Copied!' : 'Share Article'}</span>
-            </button>
+            <div className="relative share-menu-container">
+              <button
+                onClick={(e) => { e.stopPropagation(); setShareMenuOpen(shareMenuOpen === 'top' ? null : 'top'); }}
+                className="px-3 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 hover:border-zinc-600 flex items-center gap-1.5 transition-colors"
+                title="Share article"
+              >
+                {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5 text-zinc-400" />}
+                <span>{copiedLink ? 'Link Copied!' : 'Share Article'}</span>
+              </button>
+              {renderShareMenu('top')}
+            </div>
 
             <button
               onClick={() => toggleInstall(selectedPostIndex)}
@@ -651,24 +669,30 @@ export function Blog() {
               </div>
 
               {/* Title */}
-              <h1 className="font-sans font-bold text-2xl sm:text-3xl md:text-4xl text-zinc-100 leading-tight tracking-tight">
+              <h1 className="font-sans font-bold text-2xl sm:text-3xl md:text-4xl text-zinc-100 leading-snug tracking-tight text-balance mt-2 mb-4">
                 {currentPost.name}
               </h1>
 
               {/* Sub-excerpt Abstract */}
-              <p className={`text-zinc-300 text-sm sm:text-base leading-relaxed font-body border-l-2 ${colorStyles.border} pl-4 py-1 bg-zinc-950/50 rounded-r`}>
-                {currentPost.excerpt}
-              </p>
+              <div className={`p-4 sm:p-5 border-l-2 ${colorStyles.border} bg-zinc-950/60 rounded-r-xl shadow-inner mb-6`}>
+                <p className="text-zinc-300 text-sm sm:text-base leading-relaxed font-sans">
+                  {currentPost.excerpt}
+                </p>
+              </div>
 
               {/* Author & Tag Meta Bar */}
-              <div className="pt-3 flex flex-wrap items-center justify-between gap-4 border-t border-zinc-800/80 font-mono text-[11px]">
+              <div className="pt-5 mt-2 flex flex-wrap items-center justify-between gap-5 border-t border-zinc-800/80 font-mono text-[11px]">
                 <div className="flex items-center gap-2.5 text-zinc-300">
-                  <div className={`w-7 h-7 rounded-full ${colorStyles.avatar} flex items-center justify-center font-bold text-xs`}>
-                    {(currentPost.author || dashboardInfo?.name || 'G')[0]}
+                  <div className={`w-7 h-7 rounded-full ${colorStyles.avatar} flex items-center justify-center font-bold text-xs overflow-hidden shrink-0`}>
+                    {dashboardInfo?.avatarUrl ? (
+                      <img src={dashboardInfo.avatarUrl} alt="Author" className="w-full h-full object-cover" />
+                    ) : (
+                      (currentPost.author || dashboardInfo?.name || 'G')[0]
+                    )}
                   </div>
                   <div>
                     <span className="font-bold text-zinc-200">{currentPost.author || dashboardInfo?.name || 'Gowtham'}</span>
-                    <span className="text-zinc-500 block text-[10px]">Lead Security Researcher & Pentester</span>
+                    <span className="text-zinc-500 block text-[10px]">Bug Hunter</span>
                   </div>
                 </div>
 
@@ -849,26 +873,33 @@ export function Blog() {
             {/* Author Footer Card */}
             <div className="border border-zinc-800 bg-zinc-950/80 rounded-xl p-6 flex flex-col sm:flex-row items-center justify-between gap-6">
               <div className="flex items-center gap-4 text-center sm:text-left">
-                <div className={`w-14 h-14 rounded-full ${colorStyles.avatar} border-2 flex items-center justify-center font-bold text-xl`}>
-                  {(currentPost.author || 'G')[0]}
+                <div className={`w-14 h-14 rounded-full ${colorStyles.avatar} border-2 flex items-center justify-center font-bold text-xl overflow-hidden shrink-0`}>
+                  {dashboardInfo?.avatarUrl ? (
+                    <img src={dashboardInfo.avatarUrl} alt="Author" className="w-full h-full object-cover" />
+                  ) : (
+                    (currentPost.author || dashboardInfo?.name || 'G')[0]
+                  )}
                 </div>
                 <div>
                   <h4 className="font-sans font-bold text-base text-zinc-100">
                     Written by {currentPost.author || dashboardInfo?.name || 'Gowtham'}
                   </h4>
                   <p className="font-mono text-xs text-zinc-400 mt-0.5">
-                    Cybersecurity Researcher & Penetration Tester specializing in API security & Web App Defense.
+                    Bug Hunter
                   </p>
                 </div>
               </div>
 
-              <button
-                onClick={() => handleCopyLink(currentPost.name)}
-                className={`font-mono text-xs px-4 py-2 rounded bg-zinc-900 hover:bg-zinc-800 ${colorStyles.accentText} border border-zinc-700 hover:border-zinc-500 flex items-center gap-2 transition-all shrink-0`}
-              >
-                <Share2 className="w-4 h-4" />
-                <span>Share Research</span>
-              </button>
+              <div className="relative share-menu-container">
+                <button
+                  onClick={(e) => { e.stopPropagation(); setShareMenuOpen(shareMenuOpen === 'bottom' ? null : 'bottom'); }}
+                  className={`font-mono text-xs px-4 py-2 rounded bg-zinc-900 hover:bg-zinc-800 ${colorStyles.accentText} border border-zinc-700 hover:border-zinc-500 flex items-center gap-2 transition-all shrink-0`}
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Share Research</span>
+                </button>
+                {renderShareMenu('bottom')}
+              </div>
             </div>
           </div>
 

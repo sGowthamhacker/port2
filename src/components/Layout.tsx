@@ -14,10 +14,21 @@ export function Toolbar({
   onOpenCmdk: () => void
 }) {
   const [showSettings, setShowSettings] = useState(false);
-  const [themeMode, setThemeMode] = useState<'dark'|'light'>('dark');
-  const [zoomLevel, setZoomLevel] = useState<number>(1);
+  const [themeMode, setThemeMode] = useState<'dark'|'light'>(() => {
+    return (localStorage.getItem('app_themeMode') as 'dark'|'light') || 'dark';
+  });
+  const [zoomLevel, setZoomLevel] = useState<number>(() => {
+    const saved = localStorage.getItem('app_zoomLevel');
+    return saved ? parseFloat(saved) : 1;
+  });
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
+
+  // Apply saved theme and zoom on mount
+  useEffect(() => {
+    handleThemeChange(themeMode, false);
+    handleZoomChange(zoomLevel, false);
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -31,8 +42,10 @@ export function Toolbar({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showSettings]);
 
-  const handleThemeChange = (mode: 'dark'|'light') => {
+  const handleThemeChange = (mode: 'dark'|'light', save = true) => {
     setThemeMode(mode);
+    if (save) localStorage.setItem('app_themeMode', mode);
+    
     if (mode === 'light') {
       document.documentElement.style.filter = 'invert(1) hue-rotate(180deg)';
       document.documentElement.style.backgroundColor = '#09090b'; // Tailwind zinc-950 equivalent to ensure inversion works smoothly on the root
@@ -44,8 +57,9 @@ export function Toolbar({
     }
   };
 
-  const handleZoomChange = (zoom: number) => {
+  const handleZoomChange = (zoom: number, save = true) => {
     setZoomLevel(zoom);
+    if (save) localStorage.setItem('app_zoomLevel', zoom.toString());
     (document.body.style as any).zoom = zoom.toString();
   };
 

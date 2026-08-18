@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import ReactMarkdown from 'react-markdown';
 import { 
   ArrowUpDown, 
   Briefcase, 
@@ -84,8 +85,18 @@ export function Projects() {
 
   const highlightHTTP = (text: string, isRequest: boolean) => {
     if (!text) return null;
-    const lines = text.split('\n');
-    return lines.map((line, i) => {
+    
+    // Split into headers and body (first double newline separates them)
+    const splitIndex = text.indexOf('\n\n');
+    let headBlock = text;
+    let bodyBlock = '';
+    
+    if (splitIndex !== -1) {
+      headBlock = text.slice(0, splitIndex);
+      bodyBlock = text.slice(splitIndex + 2);
+    }
+
+    const headerLines = headBlock.split('\n').map((line, i) => {
       if (i === 0) {
         if (isRequest) {
           const parts = line.split(' ');
@@ -119,11 +130,37 @@ export function Projects() {
       }
 
       return (
-        <div key={i} className="text-zinc-300">
-          {line}
+        <div key={i} className="text-zinc-300 min-h-[1rem]">
+          {line || '\u00A0'}
         </div>
       );
     });
+
+    return (
+      <div className="flex flex-col">
+        <div className="mb-2">
+          {headerLines}
+        </div>
+        {bodyBlock && (
+          <div className="text-zinc-300">
+            <ReactMarkdown
+              components={{
+                p: ({node, ...props}) => <p {...props} className="mb-3 whitespace-pre-wrap break-words leading-relaxed" />,
+                a: ({node, ...props}) => <a {...props} className="text-orange-400 hover:text-orange-300 underline underline-offset-2 decoration-orange-500/30" target="_blank" rel="noreferrer" />,
+                img: ({node, ...props}) => <img {...props} className="max-w-full rounded-md border border-zinc-700/50 shadow-sm my-3 object-contain max-h-[300px]" />,
+                ul: ({node, ...props}) => <ul {...props} className="list-disc list-outside ml-4 mb-3 space-y-1" />,
+                ol: ({node, ...props}) => <ol {...props} className="list-decimal list-outside ml-4 mb-3 space-y-1" />,
+                li: ({node, ...props}) => <li {...props} className="text-zinc-300" />,
+                code: ({node, ...props}) => <code {...props} className="bg-zinc-950 px-1.5 py-0.5 rounded text-orange-200 border border-zinc-800 font-mono text-[11.5px]" />,
+                pre: ({node, ...props}) => <pre {...props} className="bg-zinc-950 p-3 rounded-md border border-zinc-800 overflow-x-auto mb-3 font-mono text-[11.5px] text-zinc-300 scrollbar-hide" />
+              }}
+            >
+              {bodyBlock}
+            </ReactMarkdown>
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -151,7 +188,7 @@ export function Projects() {
                 <button onClick={handleSend} className="px-3 py-1 bg-orange-500 text-zinc-950 rounded font-bold hover:bg-orange-400 transition-colors">Send ▸</button>
               </div>
             </div>
-            <div className="p-4 font-mono text-xs leading-relaxed text-zinc-300 flex-1 whitespace-pre-wrap break-words overflow-y-auto">
+            <div className="p-4 font-mono text-xs leading-relaxed text-zinc-300 flex-1 whitespace-pre-wrap break-words overflow-y-auto scrollbar-hide">
               {highlightHTTP(p.req, true)}
             </div>
           </div>
@@ -164,7 +201,7 @@ export function Projects() {
                 <span className={`text-right font-bold ml-2 ${status === '—' ? 'text-zinc-500' : (status === 'pending' ? 'text-yellow-400' : (status.startsWith('2') ? 'text-emerald-400' : (status.startsWith('3') ? 'text-blue-400' : (status.startsWith('4') || status.startsWith('5') ? 'text-orange-400' : 'text-emerald-400'))))}`}>{status}</span>
               </div>
             </div>
-            <div className="p-4 font-mono text-xs leading-relaxed text-zinc-300 flex-1 whitespace-pre-wrap break-words overflow-y-auto">
+            <div className="p-4 font-mono text-xs leading-relaxed text-zinc-300 flex-1 whitespace-pre-wrap break-words overflow-y-auto scrollbar-hide">
               {resText === 'Click Send to fetch the response.' || resText === 'Sending...' ? (
                 <span className="text-zinc-500 italic">{resText}</span>
               ) : (
@@ -398,12 +435,17 @@ export function Certs() {
                               Scope & Key Contributions
                             </span>
                             <ul className="space-y-2">
-                              {bullets.map((desc, j) => (
-                                <li key={j} className="text-xs sm:text-[13px] text-zinc-300 flex items-start gap-2.5 leading-relaxed font-sans">
-                                  <span className="text-orange-500 font-mono mt-0.5 text-xs font-bold shrink-0">▹</span>
-                                  <span>{desc}</span>
-                                </li>
-                              ))}
+                              {bullets.map((desc, j) => {
+                                if (!desc.trim()) {
+                                  return <div key={j} className="h-2 w-full" />;
+                                }
+                                return (
+                                  <li key={j} className="text-xs sm:text-[13px] text-zinc-300 flex items-start gap-2.5 leading-relaxed font-sans">
+                                    <span className="text-orange-500 font-mono mt-0.5 text-xs font-bold shrink-0">▹</span>
+                                    <span>{desc}</span>
+                                  </li>
+                                );
+                              })}
                             </ul>
                           </div>
 
@@ -633,19 +675,41 @@ const TechCard = ({ tech, i }: { tech: any, i: number }) => {
     'nodejs': 'nodejs', 'node': 'nodejs', 'reactjs': 'react', 'java': 'java', 'js': 'javascript', 
     'ts': 'typescript', 'cpp': 'cplusplus', 'csharp': 'csharp', 'html': 'html5', 'css': 'css3',
     'postgres': 'postgresql', 'mongo': 'mongodb', 'k8s': 'kubernetes', 'aws': 'amazonwebservices',
-    'vue': 'vuejs', 'angular': 'angularjs', 'golang': 'go'
+    'vue': 'vuejs', 'angular': 'angularjs', 'golang': 'go', 'zap': 'owasp', 'owaspzap': 'owasp'
   };
   
   const deviconSlug = map[clean] || map[cleanPlus] || cleanPlus;
   
-  const sources = [
-    `https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/${deviconSlug}/${deviconSlug}-original.svg`,
-    `https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/${deviconSlug}/${deviconSlug}-plain.svg`,
-    `https://cdn.simpleicons.org/${deviconSlug}`,
-    `https://cdn.simpleicons.org/${deviconSlug}/white`
-  ];
+  let sources: string[] = [];
+  if (clean === 'openai') {
+    sources = [
+      'https://upload.wikimedia.org/wikipedia/commons/0/04/ChatGPT_logo.svg',
+      'https://upload.wikimedia.org/wikipedia/commons/4/4d/OpenAI_Logo.svg'
+    ];
+  } else if (clean === 'emailjs') {
+    sources = [
+      'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTAuODggNTEyIiBmaWxsPSIjRkY4NDM0Ij48cmVjdCB4PSIyNzAuNTciIHdpZHRoPSIyNDAuMzEiIGhlaWdodD0iMjQwLjMxIiByeD0iMjQiLz48cGF0aCBkPSJNMjE1LjEyIDI1NC43M1Y2OC41YTI5LjE2IDI5LjE2IDAgMCAwLTguNTUtMjAuNjQgMjkuMTkgMjkuMTkgMCAwIDAtNDEuMjggMEwxNi4xOCAxOTdhNTUuMjcgNTUuMjcgMCAwIDAgMCA3OC4xNGwyMjAuNzEgMjIwLjY4YTU1LjI3IDU1LjI3IDAgMCAwIDc4LjE0IDBsMTQ5LjExLTE0OS4xMWEyOS4xOSAyOS4xOSAwIDAgMCAwLTQxLjI4bC0xLjE0LTEuMTJhMjkuMTYgMjkuMTYgMCAwIDAtMjAuNjQtOC41NUgyNTYuMTVhNDEgNDEgMCAwIDEtNDEuMDMtNDEuMDN6Ii8+PC9zdmc+Cg==',
+      'https://www.emailjs.com/logo.svg'
+    ];
+  } else if (clean === 'antigravity') {
+    sources = [
+      'data:image/svg+xml;base64,PHN2ZyBmaWxsPSIjOEU3NUIyIiByb2xlPSJpbWciIHZpZXdCb3g9IjAgMCAyNCAyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48dGl0bGU+R29vZ2xlIEdlbWluaTwvdGl0bGU+PHBhdGggZD0iTTExLjA0IDE5LjMyUTEyIDIxLjUxIDEyIDI0cTAtMi40OS45My00LjY4Ljk2LTIuMTkgMi41OC0zLjgxdDMuODEtMi41NVEyMS41MSAxMiAyNCAxMnEtMi40OSAwLTQuNjgtLjkzYTEyLjMgMTIuMyAwIDAgMS0zLjgxLTIuNTggMTIuMyAxMi4zIDAgMCAxLTIuNTgtMy44MVExMiAyLjQ5IDEyIDBxMCAyLjQ5LS45NiA0LjY4LS45MyAyLjE5LTIuNTUgMy44MWExMi4zIDEyLjMgMCAwIDEtMy44MSAyLjU4UTIuNDkgMTIgMCAxMnEyLjQ5IDAgNC42OC45NiAyLjE5LjkzIDMuODEgMi41NXQyLjU1IDMuODEiLz48L3N2Zz4=',
+      'https://cdn.simpleicons.org/googlegemini'
+    ];
+  } else {
+    sources = [
+      `https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/${deviconSlug}/${deviconSlug}-original.svg`,
+      `https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/${deviconSlug}/${deviconSlug}-plain.svg`,
+      `https://cdn.simpleicons.org/${deviconSlug}`,
+      `https://cdn.simpleicons.org/${deviconSlug}/white`
+    ];
+  }
 
   const [currentIdx, setCurrentIdx] = useState(0);
+
+  useEffect(() => {
+    setCurrentIdx(0);
+  }, [name]);
 
   const getBrandColor = (str: string) => {
     const colors = ['text-blue-400', 'text-yellow-400', 'text-emerald-400', 'text-purple-400', 'text-pink-400', 'text-orange-400', 'text-cyan-400', 'text-rose-400'];
@@ -656,6 +720,9 @@ const TechCard = ({ tech, i }: { tech: any, i: number }) => {
 
   const color = getBrandColor(name);
   const shortName = name.substring(0, 2).toUpperCase();
+
+  const pureBlackLogos = ['github', 'nextjs', 'vercel', 'express', 'apple', 'mac', 'notion', 'prisma', 'shadcn', 'shadcnui', 'framer'];
+  const isPureBlack = pureBlackLogos.includes(clean);
 
   return (
     <motion.div 
@@ -674,7 +741,8 @@ const TechCard = ({ tech, i }: { tech: any, i: number }) => {
           <img 
             src={sources[currentIdx]} 
             alt={name} 
-            className="w-7 h-7 sm:w-10 sm:h-10 opacity-90 sm:group-hover:opacity-100 sm:group-hover:scale-110 transition-all duration-300"
+            className={`w-7 h-7 sm:w-10 sm:h-10 opacity-90 sm:group-hover:opacity-100 sm:group-hover:scale-110 transition-all duration-300 ${isPureBlack ? 'invert opacity-80' : ''}`}
+            style={!isPureBlack ? { filter: 'drop-shadow(0px 0px 2px rgba(255,255,255,0.2))' } : undefined}
             onError={() => setCurrentIdx(prev => prev + 1)}
           />
         ) : (
@@ -723,22 +791,107 @@ export function Tech() {
   const { data } = useData();
   const techStack = data?.techStack || [];
 
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
+
+  // Auto-categorization map
+  const getAutoCategory = (name: string): string => {
+    if (!name) return 'Other';
+    const n = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    
+    const categories: Record<string, string[]> = {
+      'Coding': ['python', 'javascript', 'js', 'java', 'typescript', 'ts', 'c', 'cplusplus', 'cpp', 'csharp', 'go', 'golang', 'bash', 'rust', 'swift', 'php', 'ruby', 'kotlin', 'dart'],
+      'Web Development': ['react', 'reactjs', 'nextjs', 'vuejs', 'vue', 'angularjs', 'angular', 'svelte', 'html5', 'html', 'css3', 'css', 'tailwindcss', 'tailwind', 'bootstrap', 'sass', 'nodejs', 'node', 'express', 'spring', 'django', 'flask', 'laravel', 'wordpress'],
+      'Databases': ['postgresql', 'postgres', 'mongodb', 'mongo', 'mysql', 'redis', 'supabase', 'firebase', 'sqlite', 'oracle', 'mariadb'],
+      'Cloud & DevOps': ['docker', 'kubernetes', 'k8s', 'amazonwebservices', 'aws', 'gcp', 'azure', 'linux', 'ubuntu', 'windows', 'apple', 'mac', 'git', 'github', 'gitlab', 'bitbucket', 'nginx', 'apache', 'vercel', 'netlify', 'cloudflare'],
+      'Testing & Security': ['jest', 'cypress', 'selenium', 'playwright', 'mocha', 'chai', 'postman', 'swagger', 'owasp', 'zap', 'nmap', 'wireshark', 'metasploit', 'burpsuite'],
+      'AI & ML': ['openai', 'antigravity', 'tensorflow', 'pytorch', 'keras', 'scikitlearn', 'pandas', 'numpy'],
+      'Design & Tools': ['figma', 'framer', 'adobe', 'photoshop', 'illustrator', 'sketch', 'invision', 'emailjs', 'notion', 'slack', 'jira', 'trello']
+    };
+
+    for (const [cat, items] of Object.entries(categories)) {
+      if (items.some(item => n.includes(item))) return cat;
+    }
+    
+    return 'Other';
+  };
+
+  // Derive categories from techStack dynamically by combining manual and auto categories
+  const processedTechStack = useMemo(() => {
+    return techStack.map((t: any) => ({
+      ...t,
+      displayCategory: t.category && t.category.trim() !== '' ? t.category : getAutoCategory(t.name)
+    }));
+  }, [techStack]);
+
+  const categories = useMemo(() => {
+    const cats = new Set<string>();
+    processedTechStack.forEach((t: any) => {
+      cats.add(t.displayCategory);
+    });
+    // Ensure "Other" is at the end if it exists
+    const catsArray = Array.from(cats).filter(c => c !== 'Other');
+    if (cats.has('Other')) catsArray.push('Other');
+    
+    return ['All', ...catsArray];
+  }, [processedTechStack]);
+
+  const filteredTech = useMemo(() => {
+    return processedTechStack.filter((tech: any) => {
+      const matchSearch = (tech.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || 
+                          (tech.desc || '').toLowerCase().includes(searchTerm.toLowerCase());
+      const matchCat = selectedCategory === 'All' || tech.displayCategory === selectedCategory;
+      return matchSearch && matchCat;
+    });
+  }, [processedTechStack, searchTerm, selectedCategory]);
+
   return (
     <div className="p-4 sm:py-8 sm:px-16 lg:px-24 w-full h-full bg-transparent overflow-y-auto custom-scrollbar">
       <div className="w-full pb-48">
         <div className="mb-8 sm:mb-10 border-b border-zinc-800 pb-4 sm:pb-5">
-          <h2 className="text-xl sm:text-2xl font-bold text-zinc-100 tracking-tight">Technical Arsenal</h2>
-          <p className="text-zinc-500 mt-2 text-xs sm:text-sm font-mono">
-            <span className="hidden sm:inline">Hover over any technology to view proficiency and experience metrics.</span>
-            <span className="sm:hidden">My proficiency and experience metrics across various technologies.</span>
-          </p>
+          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+            {/* Category Filters */}
+            <div className="flex flex-wrap items-center gap-2">
+              {categories.map(cat => (
+                <button
+                  key={cat}
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-mono transition-all duration-300 ${
+                    selectedCategory === cat
+                      ? 'bg-orange-500/10 text-orange-400 border border-orange-500/30'
+                      : 'bg-zinc-900/50 text-zinc-400 border border-zinc-800/50 hover:bg-zinc-800 hover:text-zinc-300'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            {/* Search Bar */}
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+              <input
+                type="text"
+                placeholder="Search tools & stacks..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full bg-zinc-900/50 border border-zinc-800/50 rounded-lg pl-9 pr-4 py-2 text-sm text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-orange-500/50 transition-colors"
+              />
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-9 2xl:grid-cols-11 gap-3 sm:gap-6">
-          {techStack.map((tech: any, i: number) => (
+          {filteredTech.map((tech: any, i: number) => (
             <TechCard key={i} tech={tech} i={i} />
           ))}
         </div>
+        
+        {filteredTech.length === 0 && techStack.length > 0 && (
+          <div className="text-zinc-500 font-mono text-sm mt-8 text-center py-12 border border-dashed border-zinc-800 rounded-xl">
+            No matching tech stack items found for your search.
+          </div>
+        )}
         
         {techStack.length === 0 && (
           <div className="text-zinc-500 font-mono text-sm mt-8">No tech stack items found. Add some in the Admin Panel.</div>

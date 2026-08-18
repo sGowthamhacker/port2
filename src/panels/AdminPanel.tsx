@@ -18,6 +18,7 @@ import {
   Cpu, 
   FolderGit2, 
   Briefcase, 
+  Search,
   ShieldAlert, 
   Award, 
   BookOpen, 
@@ -33,7 +34,9 @@ import {
   Inbox,
   Calendar,
   Columns,
-  Maximize2
+  Maximize2,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 
 // Lightweight pure-JS YAML stringifier & parser for portfolio data
@@ -183,7 +186,9 @@ export function AdminPanel() {
   const [authErr, setAuthErr] = useState('');
 
   const [localData, setLocalData] = useState(data);
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(() => {
+    return localStorage.getItem('admin_activeTab') || 'dashboard';
+  });
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
   const [resetStatus, setResetStatus] = useState<'idle' | 'resetting' | 'success' | 'error'>('idle');
   const [showResetModal, setShowResetModal] = useState(false);
@@ -194,6 +199,7 @@ export function AdminPanel() {
   const [contactsList, setContactsList] = useState<any[]>([]);
   const [isLoadingContacts, setIsLoadingContacts] = useState(false);
   const [selectedMessage, setSelectedMessage] = useState<any | null>(null);
+  const [searchTerms, setSearchTerms] = useState<Record<string, string>>({});
 
   const fetchContacts = async () => {
     setIsLoadingContacts(true);
@@ -212,6 +218,22 @@ export function AdminPanel() {
       console.warn('Contacts fetch error:', err);
     } finally {
       setIsLoadingContacts(false);
+    }
+  };
+
+  const handleDeleteContact = async (id: string) => {
+    try {
+      const { error } = await supabase.from('contacts').delete().eq('id', id);
+      if (error) {
+        console.warn('Error deleting contact:', error);
+        return;
+      }
+      setContactsList((prev) => prev.filter((c) => c.id !== id));
+      if (selectedMessage?.id === id) {
+        setSelectedMessage(null);
+      }
+    } catch (err) {
+      console.warn('Delete contact error:', err);
     }
   };
 
@@ -417,6 +439,27 @@ export function AdminPanel() {
     updateData(newData).catch(() => {});
   };
 
+  const handleMoveItem = (category: string, index: number, direction: 'up' | 'down') => {
+    const newData = { ...localData } as any;
+    const array = [...(newData[category] || [])];
+    
+    if (direction === 'up' && index > 0) {
+      const temp = array[index - 1];
+      array[index - 1] = array[index];
+      array[index] = temp;
+    } else if (direction === 'down' && index < array.length - 1) {
+      const temp = array[index + 1];
+      array[index + 1] = array[index];
+      array[index] = temp;
+    } else {
+      return;
+    }
+    
+    newData[category] = array;
+    setLocalData(newData);
+    updateData(newData).catch(() => {});
+  };
+
   const tabCategoryMap: Record<string, string[]> = {
     dashboard: ['dashboardInfo', 'dashboardStats'],
     about: ['aboutInfo', 'achievements'],
@@ -487,7 +530,7 @@ export function AdminPanel() {
   };
 
   // Generic Field Renderer
-  const renderField = (val: any, onChange: (v: any) => void, label: string) => {
+  const renderField = (val: any, onChange: (v: any) => void, label: string, category?: string) => {
     const isTextArea = typeof val === 'string' && (
       val.length > 55 || 
       label === 'intro' || 
@@ -530,7 +573,7 @@ export function AdminPanel() {
     );
 
     // Quick Markup Insert Helper for Rich Text / Markdown Fields
-    const isRichContentField = label === 'content' || label === 'detail' || label === 'remediation' || label === 'threatSummary';
+    const isRichContentField = label === 'content' || label === 'detail' || label === 'remediation' || label === 'threatSummary' || label === 'res' || label === 'response';
     const insertMarkupSnippet = (snippet: string) => {
       const currentVal = val || '';
       onChange(currentVal ? `${currentVal}\n\n${snippet}` : snippet);
@@ -559,6 +602,20 @@ export function AdminPanel() {
           className="px-2 py-0.5 rounded bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 hover:border-orange-500/40 text-[9.5px] font-mono text-zinc-400 hover:text-orange-400 transition-colors"
         >
           + Code Block
+        </button>
+        <button
+          type="button"
+          onClick={() => insertMarkupSnippet('![Description of Image or GIF](https://your-image-url-here.gif)')}
+          className="px-2 py-0.5 rounded bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 hover:border-orange-500/40 text-[9.5px] font-mono text-zinc-400 hover:text-orange-400 transition-colors"
+        >
+          + Image/GIF
+        </button>
+        <button
+          type="button"
+          onClick={() => insertMarkupSnippet('[Link Text](https://example.com)')}
+          className="px-2 py-0.5 rounded bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 hover:border-orange-500/40 text-[9.5px] font-mono text-zinc-400 hover:text-orange-400 transition-colors"
+        >
+          + Link
         </button>
         <button
           type="button"
@@ -655,11 +712,11 @@ export function AdminPanel() {
         <div className="flex flex-col gap-1.5">
           <textarea
             value={val.join('\n')}
-            onChange={(e) => onChange(e.target.value.split('\n').filter(line => line.length > 0 || e.target.value.endsWith('\n')))}
+            onChange={(e) => onChange(e.target.value.split('\n'))}
             placeholder="Enter one item per line..."
             className="w-full bg-zinc-950 border border-zinc-800 focus:border-orange-500 rounded p-2.5 text-xs font-mono text-zinc-200 outline-none min-h-[90px] leading-relaxed"
           />
-          <span className="text-[9.5px] font-mono text-zinc-500">Enter each item/tag on a new line</span>
+          <span className="text-[9.5px] font-mono text-zinc-500">Enter each item/tag on a new line (leave a blank line for a gap)</span>
         </div>
       );
     } else if (typeof val === 'number') {
@@ -686,14 +743,43 @@ export function AdminPanel() {
         </div>
       );
     } else {
+      const showTechSuggest = category === 'techStack' && label === 'name';
+      const TECH_SUGGESTIONS = [
+        'react', 'nodejs', 'typescript', 'python', 'javascript', 'java',
+        'go', 'docker', 'kubernetes', 'amazonwebservices', 'linux',
+        'postgresql', 'mongodb', 'git', 'github', 'bash', 'c', 'cplusplus', 'csharp',
+        'vuejs', 'angularjs', 'tailwindcss', 'figma', 'firebase', 'apple', 'android', 'windows8', 'ubuntu', 'openai', 'supabase', 'emailjs', 'antigravity', 'zap'
+      ];
+      
+      const valStr = String(val || '');
+      const filteredSuggestions = showTechSuggest && valStr 
+        ? TECH_SUGGESTIONS.filter(t => t.includes(valStr.toLowerCase()) && t !== valStr.toLowerCase())
+        : [];
+
       return (
-        <div className="flex flex-col">
+        <div className="flex flex-col relative group/input">
           <input
             type="text"
             value={val || ''}
             onChange={(e) => onChange(e.target.value)}
-            className="w-full bg-zinc-950 border border-zinc-800 focus:border-orange-500 rounded p-2.5 text-xs font-mono text-zinc-200 outline-none"
+            className="w-full bg-zinc-950 border border-zinc-800 focus:border-orange-500 rounded p-2.5 text-xs font-mono text-zinc-200 outline-none relative z-10"
           />
+          {filteredSuggestions.length > 0 && (
+            <div className="absolute top-full left-0 right-0 mt-1 bg-zinc-900 border border-zinc-700 rounded-lg shadow-xl z-[100] max-h-40 overflow-y-auto hidden group-focus-within/input:block">
+              {filteredSuggestions.map((sug, idx) => (
+                <div 
+                  key={idx}
+                  onMouseDown={(e) => {
+                    e.preventDefault(); // Prevent input from losing focus immediately
+                    onChange(sug);
+                  }}
+                  className="px-3 py-2 text-xs font-mono text-zinc-300 hover:bg-zinc-800 hover:text-orange-400 cursor-pointer border-b border-zinc-800/50 last:border-0"
+                >
+                  {sug}
+                </div>
+              ))}
+            </div>
+          )}
           {uploadControl}
           {ratingControl}
           {colorSchemeControl}
@@ -751,14 +837,26 @@ export function AdminPanel() {
 
   const renderArrayEditor = (category: string, template: any, title?: string, isSimpleStringArray: boolean = false) => {
     const items = (localData as any)[category] || [];
+    const searchTerm = searchTerms[category] || '';
+    const filteredItems = items.filter((item: any) => {
+      if (!searchTerm) return true;
+      const term = searchTerm.toLowerCase();
+      if (isSimpleStringArray) return String(item).toLowerCase().includes(term);
+      return Object.values(item).some(val => String(val).toLowerCase().includes(term));
+    });
+
     return (
       <div className="mb-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-2 border-b border-zinc-800">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-orange-400" />
-            <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-orange-400">
-              {title || category} ({items.length})
-            </h3>
+        <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between mb-4 pb-2 border-b border-zinc-800">
+          <div className="relative w-full sm:max-w-[240px]">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-500" />
+            <input
+              type="text"
+              placeholder={`Search ${items.length} items...`}
+              value={searchTerm}
+              onChange={(e) => setSearchTerms(prev => ({ ...prev, [category]: e.target.value }))}
+              className="w-full bg-zinc-950 border border-zinc-800 rounded-md pl-8 pr-3 py-1.5 text-xs text-zinc-300 placeholder-zinc-600 focus:outline-none focus:border-orange-500/50 transition-colors font-mono"
+            />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -793,17 +891,39 @@ export function AdminPanel() {
             </button>
           </div>
         </div>
-        
+
         <div className="space-y-4">
-          {items.map((item: any, i: number) => (
+          {filteredItems.map((item: any, _filteredIndex: number) => {
+            const i = items.indexOf(item);
+            return (
             <div key={i} className="p-5 border border-zinc-800 bg-zinc-900/50 relative group rounded-lg shadow-sm">
-              <button
-                onClick={() => handleRemoveItem(category, i)}
-                className="absolute top-3.5 right-3.5 p-1 text-zinc-500 hover:text-red-400 bg-zinc-950 hover:bg-red-500/10 border border-zinc-800 rounded transition-colors"
-                title="Remove Entry"
-              >
-                <Trash2 size={13} />
-              </button>
+              <div className="absolute top-3.5 right-3.5 flex items-center gap-1.5">
+                {i > 0 && (
+                  <button
+                    onClick={() => handleMoveItem(category, i, 'up')}
+                    className="p-1 text-zinc-500 hover:text-emerald-400 bg-zinc-950 hover:bg-emerald-500/10 border border-zinc-800 rounded transition-colors cursor-pointer"
+                    title="Move Up"
+                  >
+                    <ArrowUp size={13} />
+                  </button>
+                )}
+                {i < items.length - 1 && (
+                  <button
+                    onClick={() => handleMoveItem(category, i, 'down')}
+                    className="p-1 text-zinc-500 hover:text-emerald-400 bg-zinc-950 hover:bg-emerald-500/10 border border-zinc-800 rounded transition-colors cursor-pointer"
+                    title="Move Down"
+                  >
+                    <ArrowDown size={13} />
+                  </button>
+                )}
+                <button
+                  onClick={() => handleRemoveItem(category, i)}
+                  className="p-1 text-zinc-500 hover:text-red-400 bg-zinc-950 hover:bg-red-500/10 border border-zinc-800 rounded transition-colors cursor-pointer ml-1"
+                  title="Remove Entry"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
               
               <div className="font-mono text-[10px] text-zinc-500 mb-3 uppercase tracking-wider flex items-center justify-between gap-2 pr-8">
                 <div className="flex items-center gap-2">
@@ -867,15 +987,21 @@ export function AdminPanel() {
                       <div key={key} className={isWide ? 'md:col-span-2' : ''}>
                         <label className="block font-mono text-[10px] text-zinc-400 uppercase tracking-widest mb-1.5">
                           {key.replace(/([A-Z])/g, ' $1').toLowerCase()}
+                          {category === 'techStack' && key === 'name' && (
+                            <span className="ml-2 text-zinc-500 normal-case lowercase tracking-normal">
+                              (see <a href="https://devicons.io/" target="_blank" rel="noreferrer" className="text-orange-400 hover:underline">devicons.io</a> for supported names)
+                            </span>
+                          )}
                         </label>
-                        {renderField(val, (v) => handleArrayChange(category, i, key, v), key)}
+                        {renderField(val, (v) => handleArrayChange(category, i, key, v), key, category)}
                       </div>
                     );
                   })}
                 </div>
               )}
             </div>
-          ))}
+          );
+        })}
         </div>
       </div>
     );
@@ -1016,7 +1142,7 @@ export function AdminPanel() {
         return (
           <>
             {renderTabHeader('tech', 'Tech Stacks & Security Tooling', 'Manage languages, penetration testing frameworks, and tooling items.')}
-            {renderArrayEditor('techStack', { name: '', desc: '', exp: 'Comfortable', status: '200 Active' }, 'Tech Stack & Tooling')}
+            {renderArrayEditor('techStack', { name: '', category: 'Web Development', desc: '', exp: 'Comfortable', status: '200 Active' }, 'Tech Stack & Tooling')}
           </>
         );
       case 'projects':
@@ -1202,7 +1328,16 @@ export function AdminPanel() {
                           {current.message}
                         </div>
 
-                        <div className="pt-2 flex justify-end">
+                        <div className="pt-2 flex justify-end gap-3">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteContact(current.id)}
+                            className="px-4 py-2 rounded bg-zinc-900 border border-zinc-800 hover:bg-red-500/10 hover:border-red-500/40 text-zinc-400 hover:text-red-400 font-bold font-mono text-xs flex items-center gap-1.5 transition-all cursor-pointer"
+                            title="Mark as done / Delete from database"
+                          >
+                            <Trash2 size={13} />
+                            <span>Mark as Done</span>
+                          </button>
                           <a
                             href={`mailto:${current.email}?subject=Re:%20Portfolio%20Inquiry`}
                             className="px-4 py-2 rounded bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold font-mono text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
@@ -1483,7 +1618,10 @@ export function AdminPanel() {
           return (
             <button
               key={t.id}
-              onClick={() => setActiveTab(t.id)}
+              onClick={() => {
+                setActiveTab(t.id);
+                localStorage.setItem('admin_activeTab', t.id);
+              }}
               className={`px-3.5 py-2 font-mono text-xs rounded-md transition-all whitespace-nowrap flex items-center gap-2 border ${
                 isActive 
                   ? 'bg-orange-500/20 text-orange-400 font-bold border-orange-500/40' 
