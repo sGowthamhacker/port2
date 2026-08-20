@@ -4,6 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import { Folder, FolderOpen, ChevronDown, Linkedin, Github, Twitter, Instagram, MessageCircle, Lock, Network, Activity, ShieldCheck } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { supabase } from '../supabase';
+import { Signature } from '../components/Signature';
 
 export const Eyebrow = ({ children }: { children: React.ReactNode }) => (
   <div className="font-mono text-[11px] text-orange-400 tracking-[1.5px] uppercase mb-4 flex gap-2">
@@ -686,7 +687,7 @@ export function Contact() {
           </div>
         </div>
         
-        <div className="flex flex-col gap-5 h-full">
+        <div className="flex flex-col gap-5">
           <div className="border border-zinc-700 rounded-xl bg-zinc-900 flex flex-col overflow-hidden shrink-0">
             <div className="bg-zinc-800/80 px-3 py-2 border-b border-zinc-700 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex justify-between items-center">
               <span>Raw request</span>
@@ -713,35 +714,18 @@ export function Contact() {
             </pre>
           </div>
           
-          {/* Decorative Security/Metrics Block */}
-          <div className="border border-zinc-700 rounded-xl bg-zinc-900/50 flex-1 flex flex-col overflow-hidden min-h-[150px] relative">
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(249,115,22,0.03)_0%,transparent_100%)] pointer-events-none" />
-            <div className="bg-zinc-800/40 px-3 py-2 border-b border-zinc-800/80 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex justify-between items-center">
-              <span>Secure transmission</span>
-              <div className="flex gap-1">
-                <span className={`w-1.5 h-1.5 rounded-full ${status === 'sending...' ? 'bg-orange-500 animate-pulse' : status === '202 Accepted' ? 'bg-emerald-500' : 'bg-zinc-600'}`}></span>
-                <span className={`w-1.5 h-1.5 rounded-full ${status === '202 Accepted' ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`}></span>
-              </div>
-            </div>
-            <div className="p-5 flex flex-col justify-center h-full gap-4 font-mono text-[11px] text-zinc-400 relative z-10">
-              <div className="flex justify-between items-center border-b border-zinc-800/60 pb-1.5 group">
-                <span className="text-zinc-500 flex items-center gap-2"><Lock size={12} className="text-emerald-400/70 group-hover:text-emerald-400 transition-colors" /> Encryption</span>
-                <span className="text-zinc-300">TLS_AES_256_GCM_SHA384</span>
-              </div>
-              <div className="flex justify-between items-center border-b border-zinc-800/60 pb-1.5 group">
-                <span className="text-zinc-500 flex items-center gap-2"><Network size={12} className="text-blue-400/70 group-hover:text-blue-400 transition-colors" /> Protocol</span>
-                <span className="text-zinc-300">HTTP/2 (h2)</span>
-              </div>
-              <div className="flex justify-between items-center border-b border-zinc-800/60 pb-1.5 group">
-                <span className="text-zinc-500 flex items-center gap-2"><Activity size={12} className="text-orange-400/70 group-hover:text-orange-400 transition-colors" /> Handshake</span>
-                <span className="text-zinc-300">~ 18ms</span>
-              </div>
-              <div className="flex justify-between items-center group pt-1">
-                <span className="text-zinc-500 flex items-center gap-2"><ShieldCheck size={12} className="text-emerald-400/70 group-hover:text-emerald-400 transition-colors" /> Payload verification</span>
-                <span className={status==='202 Accepted'?'text-emerald-400':status==='sending...'?'text-amber-400':status==='error'?'text-red-400':'text-zinc-500'}>
-                  {status === 'draft' ? 'AWAITING' : status === 'sending...' ? 'VERIFYING...' : 'VERIFIED'}
-                </span>
-              </div>
+          {/* Signature Block */}
+          <div className="flex flex-col items-end justify-end w-full -mt-4 relative z-10 opacity-80 hover:opacity-100 transition-opacity pr-2">
+            <span className="font-mono text-[9px] text-zinc-500 uppercase tracking-widest border-b border-zinc-700/50 pb-1 mb-1">
+              Identity Verified
+            </span>
+            <div className="w-[160px] h-[60px] relative -mr-3">
+              <Signature
+                once={false}
+                inView={false}
+                className="drop-shadow-md"
+                color="#fb923c"
+              />
             </div>
           </div>
         </div>
