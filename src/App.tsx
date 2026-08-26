@@ -69,9 +69,10 @@ export default function App() {
   const scrollAccumulator = useRef(0);
   const lastWheelTime = useRef(0);
   const scrollFadeTimeout = useRef<any>(null);
+  const touchStartY = useRef<number | null>(null);
 
   useEffect(() => {
-    const handleWheel = (e: WheelEvent) => {
+    const processScroll = (deltaY: number, thresholdMultiplier: number = 1.0) => {
       // Ignore if a modal/cmdk is open or if we're currently in the Admin panel which has lots of horizontal scrolling elements
       if (isCmdkOpen || activeTab === 'admin') return;
       
@@ -84,26 +85,26 @@ export default function App() {
       }
       lastWheelTime.current = now;
 
-      // 1.2s cooldown to prevent multiple rapid page skips on trackpads
+      // 1.2s cooldown to prevent multiple rapid page skips
       if (now - lastTransitionTime.current < 1200) return;
 
       if (scrollFadeTimeout.current) clearTimeout(scrollFadeTimeout.current);
 
-      const isScrollingDown = e.deltaY > 0;
-      const isScrollingUp = e.deltaY < 0;
+      const isScrollingDown = deltaY > 0;
+      const isScrollingUp = deltaY < 0;
 
       const atBottom = Math.ceil(window.innerHeight + window.scrollY) >= document.body.offsetHeight - 10;
       const atTop = window.scrollY <= 10;
       const hasVerticalScrollbar = document.body.scrollHeight > window.innerHeight;
-      const scrollThreshold = window.innerHeight * 1.0; // Require 100% screen height worth of extra scrolling
+      const scrollThreshold = window.innerHeight * thresholdMultiplier;
 
       if ((!hasVerticalScrollbar || atBottom) && isScrollingDown) {
-        scrollAccumulator.current += e.deltaY;
+        scrollAccumulator.current += deltaY;
         const currentIdx = TAB_ORDER.indexOf(activeTab);
         const nextTab = TAB_ORDER[currentIdx + 1];
         
         if (currentIdx < TAB_ORDER.length - 1 && nextTab !== 'admin') {
-          const pct = Math.min(100, Math.round((scrollAccumulator.current / scrollThreshold) * 100));
+          const pct = Math.min(100, Math.max(0, Math.round((scrollAccumulator.current / scrollThreshold) * 100)));
           setScrollProgress({ intent: 'next', percent: pct });
 
           if (scrollAccumulator.current > scrollThreshold) {
@@ -114,11 +115,11 @@ export default function App() {
           }
         }
       } else if ((!hasVerticalScrollbar || atTop) && isScrollingUp) {
-        scrollAccumulator.current += Math.abs(e.deltaY);
+        scrollAccumulator.current += Math.abs(deltaY);
         const currentIdx = TAB_ORDER.indexOf(activeTab);
         
         if (currentIdx > 0) {
-          const pct = Math.min(100, Math.round((scrollAccumulator.current / scrollThreshold) * 100));
+          const pct = Math.min(100, Math.max(0, Math.round((scrollAccumulator.current / scrollThreshold) * 100)));
           setScrollProgress({ intent: 'prev', percent: pct });
 
           if (scrollAccumulator.current > scrollThreshold) {
@@ -141,8 +142,38 @@ export default function App() {
       }
     };
 
+    const handleWheel = (e: WheelEvent) => {
+      processScroll(e.deltaY, 1.0);
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      touchStartY.current = e.touches[0].clientY;
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (touchStartY.current === null) return;
+      const currentY = e.touches[0].clientY;
+      const deltaY = touchStartY.current - currentY;
+      touchStartY.current = currentY;
+      // Use a smaller threshold (0.4) for touch so swiping to next page feels responsive
+      processScroll(deltaY, 0.4); 
+    };
+
+    const handleTouchEnd = () => {
+      touchStartY.current = null;
+    };
+
     window.addEventListener('wheel', handleWheel, { passive: true });
-    return () => window.removeEventListener('wheel', handleWheel);
+    window.addEventListener('touchstart', handleTouchStart, { passive: true });
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', handleTouchEnd, { passive: true });
+    
+    return () => {
+      window.removeEventListener('wheel', handleWheel);
+      window.removeEventListener('touchstart', handleTouchStart);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleTouchEnd);
+    };
   }, [activeTab, isCmdkOpen]);
 
   const getSlideDirection = () => {
