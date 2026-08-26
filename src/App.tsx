@@ -67,83 +67,121 @@ export default function App() {
   // Scroll-to-navigate feature
   const lastTransitionTime = useRef(0);
   const scrollAccumulator = useRef(0);
-  const lastWheelTime = useRef(0);
   const scrollFadeTimeout = useRef<any>(null);
   const touchStartY = useRef<number | null>(null);
 
   useEffect(() => {
-    const processScroll = (deltaY: number, thresholdMultiplier: number = 1.0) => {
-      // Ignore if a modal/cmdk is open or if we're currently in the Admin panel which has lots of horizontal scrolling elements
+    const canScrollElement = (el: HTMLElement | null, deltaY: number): boolean => {
+      while (el && el !== document.body && el !== document.documentElement) {
+        const style = window.getComputedStyle(el);
+        const overflowY = style.overflowY;
+        const isScrollable = overflowY === 'auto' || overflowY === 'scroll';
+        const isTextarea = el.tagName.toLowerCase() === 'textarea';
+
+        if ((isScrollable || isTextarea) && el.scrollHeight > el.clientHeight) {
+          if (deltaY > 0) { // Scrolling down
+            if (Math.ceil(el.scrollTop + el.clientHeight) < el.scrollHeight) return true;
+          } else if (deltaY < 0) { // Scrolling up
+            if (el.scrollTop > 0) return true;
+          }
+        }
+        el = el.parentElement;
+      }
+      return false;
+    };
+
+    const processScroll = (e: Event, rawDeltaY: number, thresholdMultiplier: number = 1.0) => {
       if (isCmdkOpen || activeTab === 'admin') return;
       
-      const now = Date.now();
-      
-      // Reset accumulator if user stops scrolling for a bit
-      if (now - lastWheelTime.current > 400) {
+      // If the user is scrolling inside a nested scrollable element (like a card), ignore global scroll
+      if (canScrollElement(e.target as HTMLElement, rawDeltaY)) {
         scrollAccumulator.current = 0;
         setScrollProgress({ intent: null, percent: 0 });
+        return;
       }
-      lastWheelTime.current = now;
 
+      const now = Date.now();
       // 1.2s cooldown to prevent multiple rapid page skips
       if (now - lastTransitionTime.current < 1200) return;
 
       if (scrollFadeTimeout.current) clearTimeout(scrollFadeTimeout.current);
 
-      const isScrollingDown = deltaY > 0;
-      const isScrollingUp = deltaY < 0;
+      // Cap the delta to prevent a single explosive trackpad flick from triggering instantly
+      const deltaY = Math.min(Math.abs(rawDeltaY), 80) * Math.sign(rawDeltaY);
 
       const atBottom = Math.ceil(window.innerHeight + window.scrollY) >= document.body.offsetHeight - 10;
       const atTop = window.scrollY <= 10;
       const hasVerticalScrollbar = document.body.scrollHeight > window.innerHeight;
       const scrollThreshold = window.innerHeight * thresholdMultiplier;
+      const DEAD_ZONE = 70; // Extra scrolling required before UI ring starts
 
-      if ((!hasVerticalScrollbar || atBottom) && isScrollingDown) {
-        scrollAccumulator.current += deltaY;
-        const currentIdx = TAB_ORDER.indexOf(activeTab);
-        const nextTab = TAB_ORDER[currentIdx + 1];
-        
-        if (currentIdx < TAB_ORDER.length - 1 && nextTab !== 'admin') {
-          const pct = Math.min(100, Math.max(0, Math.round((scrollAccumulator.current / scrollThreshold) * 100)));
-          setScrollProgress({ intent: 'next', percent: pct });
+      if (deltaY > 0) { // Scrolling DOWN
+        if (!hasVerticalScrollbar || atBottom) {
+          scrollAccumulator.current += deltaY;
+          const currentIdx = TAB_ORDER.indexOf(activeTab);
+          const nextTab = TAB_ORDER[currentIdx + 1];
+          
+          if (currentIdx < TAB_ORDER.length - 1 && nextTab !== 'admin') {
+            const activeScroll = Math.max(0, scrollAccumulator.current - DEAD_ZONE);
+            const pct = Math.min(100, Math.max(0, Math.round((activeScroll / scrollThreshold) * 100)));
+            
+            if (activeScroll > 0) {
+              setScrollProgress({ intent: 'next', percent: pct });
+            } else {
+              setScrollProgress({ intent: null, percent: 0 });
+            }
 
-          if (scrollAccumulator.current > scrollThreshold) {
-            lastTransitionTime.current = now;
-            scrollAccumulator.current = 0;
-            setScrollProgress({ intent: null, percent: 0 });
-            handleTabChange(nextTab);
+            if (activeScroll > scrollThreshold) {
+              lastTransitionTime.current = now;
+              scrollAccumulator.current = 0;
+              setScrollProgress({ intent: null, percent: 0 });
+              handleTabChange(nextTab);
+            }
           }
+        } else {
+          // If not at bottom, reset accumulator to absorb momentum
+          scrollAccumulator.current = 0;
+          setScrollProgress({ intent: null, percent: 0 });
         }
-      } else if ((!hasVerticalScrollbar || atTop) && isScrollingUp) {
-        scrollAccumulator.current += Math.abs(deltaY);
-        const currentIdx = TAB_ORDER.indexOf(activeTab);
-        
-        if (currentIdx > 0) {
-          const pct = Math.min(100, Math.max(0, Math.round((scrollAccumulator.current / scrollThreshold) * 100)));
-          setScrollProgress({ intent: 'prev', percent: pct });
+      } else if (deltaY < 0) { // Scrolling UP
+        if (!hasVerticalScrollbar || atTop) {
+          scrollAccumulator.current += Math.abs(deltaY);
+          const currentIdx = TAB_ORDER.indexOf(activeTab);
+          
+          if (currentIdx > 0) {
+            const activeScroll = Math.max(0, scrollAccumulator.current - DEAD_ZONE);
+            const pct = Math.min(100, Math.max(0, Math.round((activeScroll / scrollThreshold) * 100)));
+            
+            if (activeScroll > 0) {
+              setScrollProgress({ intent: 'prev', percent: pct });
+            } else {
+              setScrollProgress({ intent: null, percent: 0 });
+            }
 
-          if (scrollAccumulator.current > scrollThreshold) {
-            lastTransitionTime.current = now;
-            scrollAccumulator.current = 0;
-            setScrollProgress({ intent: null, percent: 0 });
-            handleTabChange(TAB_ORDER[currentIdx - 1]);
+            if (activeScroll > scrollThreshold) {
+              lastTransitionTime.current = now;
+              scrollAccumulator.current = 0;
+              setScrollProgress({ intent: null, percent: 0 });
+              handleTabChange(TAB_ORDER[currentIdx - 1]);
+            }
           }
+        } else {
+          // If not at top, reset accumulator to absorb momentum
+          scrollAccumulator.current = 0;
+          setScrollProgress({ intent: null, percent: 0 });
         }
-      } else {
-        scrollAccumulator.current = 0;
-        setScrollProgress({ intent: null, percent: 0 });
       }
 
       if (scrollAccumulator.current > 0) {
         scrollFadeTimeout.current = setTimeout(() => {
           scrollAccumulator.current = 0;
           setScrollProgress({ intent: null, percent: 0 });
-        }, 600);
+        }, 400);
       }
     };
 
     const handleWheel = (e: WheelEvent) => {
-      processScroll(e.deltaY, 1.0);
+      processScroll(e, e.deltaY, 1.5);
     };
 
     const handleTouchStart = (e: TouchEvent) => {
@@ -155,8 +193,8 @@ export default function App() {
       const currentY = e.touches[0].clientY;
       const deltaY = touchStartY.current - currentY;
       touchStartY.current = currentY;
-      // Use a smaller threshold (0.4) for touch so swiping to next page feels responsive
-      processScroll(deltaY, 0.4); 
+      // Use a smaller threshold (0.6) for touch so swiping to next page feels responsive
+      processScroll(e, deltaY, 0.6); 
     };
 
     const handleTouchEnd = () => {
