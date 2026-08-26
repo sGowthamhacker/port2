@@ -166,7 +166,7 @@ export function Projects() {
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 md:p-10 w-full">
       <div className="flex flex-col lg:flex-row gap-5">
-        <div className="w-full lg:w-[230px] shrink-0 border border-zinc-700 rounded-md overflow-hidden bg-zinc-900 divide-y divide-zinc-800/50 flex flex-col h-fit">
+        <div className="w-full lg:w-[230px] shrink-0 border border-zinc-700 rounded-md overflow-hidden bg-zinc-900 divide-y divide-zinc-800/50 flex flex-col h-fit max-h-[400px] lg:max-h-[calc(100vh-140px)] overflow-y-auto scrollbar-hide">
           {projects.map((proj, i) => (
             <div 
               key={i} 
@@ -180,7 +180,7 @@ export function Projects() {
         </div>
         
         <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="border border-zinc-700 rounded-md bg-zinc-900 flex flex-col overflow-hidden min-h-[300px]">
+          <div className="border border-zinc-700 rounded-md bg-zinc-900 flex flex-col overflow-hidden h-[400px] lg:h-[calc(100vh-140px)]">
             <div className="bg-zinc-800/80 px-3 py-2 border-b border-zinc-700 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex justify-between items-center">
               <span>Request</span>
               <div className="flex gap-2">
@@ -193,7 +193,7 @@ export function Projects() {
             </div>
           </div>
           
-          <div className="border border-zinc-700 rounded-md bg-zinc-900 flex flex-col overflow-hidden min-h-[300px]">
+          <div className="border border-zinc-700 rounded-md bg-zinc-900 flex flex-col overflow-hidden h-[400px] lg:h-[calc(100vh-140px)]">
             <div className="bg-zinc-800/80 px-3 py-2 border-b border-zinc-700 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex justify-between items-center">
               <span>Response</span>
               <div className="flex gap-2 items-center">

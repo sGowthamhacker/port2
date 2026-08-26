@@ -286,20 +286,70 @@ export const experiences: Experience[] = [
 
 export const findings = [
   {
-    method: "POST",
-    url: "/api/v1/auth/reset",
-    status: "403 Forbidden",
-    sev: "high",
-    label: "IDOR on Password Reset",
-    detail: "[Description of the vulnerability, impact, and remediation.]"
+    date: "Aug 24, 2026",
+    title: "SQL Injection in Authentication Bypass",
+    org: "Private Program",
+    severity: "Critical",
+    cvss: 9.8,
+    reward: "$5,000",
+    locked: true,
+    description: "Boolean-based blind SQL Injection allowing complete authentication bypass without valid credentials.",
+    content: "## Overview\nDuring a routine security assessment on the target's primary authentication portal, I discovered a boolean-based blind SQL Injection vulnerability in the login parameter. This allowed for a complete authentication bypass, granting administrative access without valid credentials.\n\n### Description\nThe login endpoint `/api/v1/auth/login` processes the `username` parameter without proper sanitization or parameterized queries. By crafting a specific payload, the backend database interprets the input as a SQL command, effectively evaluating the password check as `TRUE`.\n\n### Proof of Concept (PoC)\n1. Navigate to the login portal: `https://target.com/login`\n2. Intercept the login request using Burp Suite.\n3. Modify the JSON payload:\n```json\n{\n  \"username\": \"admin' OR 1=1--\",\n  \"password\": \"anything\"\n}\n```\n4. Forward the request. The server responds with `200 OK` and a valid session token for the `admin` user.\n\n### Impact\nAn unauthenticated attacker can bypass the login mechanism and gain full administrative access to the application, leading to total compromise of user data and system integrity.\n\n### Remediation\nImplement parameterized queries (Prepared Statements) for all database interactions. Avoid concatenating user input directly into SQL query strings."
   },
   {
-    method: "GET",
-    url: "/api/v2/users/me",
-    status: "200 OK",
-    sev: "med",
-    label: "Information Disclosure",
-    detail: "[Description of the vulnerability, impact, and remediation.]"
+    date: "Jul 12, 2026",
+    title: "IDOR on Password Reset",
+    org: "TechCorp Inc.",
+    severity: "High",
+    cvss: 8.5,
+    reward: "$2,500",
+    locked: false,
+    description: "Insecure Direct Object Reference allowing unauthorized password resets for any user on the platform.",
+    content: "## Overview\nAn Insecure Direct Object Reference (IDOR) vulnerability was found in the password reset functionality of TechCorp's main application. It allows an attacker to reset the password of any user by simply changing the `user_id` parameter in the API request.\n\n### Description\nWhen a user initiates a password reset, the application sends a POST request to `/api/users/reset_password`. The request body contains a `user_id` parameter which is trusted by the server without verifying if the authenticated session matches the requested user ID.\n\n### Proof of Concept (PoC)\n1. Log in to a controlled account (e.g., `AttackerUser` with ID `1337`).\n2. Initiate a password reset for your own account.\n3. Intercept the request in Burp Suite:\n```http\nPOST /api/users/reset_password HTTP/1.1\nHost: api.techcorp.com\nAuthorization: Bearer <attacker_token>\n\n{\"user_id\": 1337, \"new_password\": \"hacked123\"}\n```\n4. Change the `user_id` to the victim's ID (e.g., `1001`):\n```json\n{\"user_id\": 1001, \"new_password\": \"hacked123\"}\n```\n5. The server responds with `200 OK`, successfully changing the victim's password.\n\n### Impact\nAccount Takeover (ATO) for any user on the platform. An attacker can hijack administrative accounts if their user IDs are known or enumerated.\n\n### Remediation\nEnforce strict access controls on the backend. The server must verify that the user ID in the request payload matches the user ID associated with the authenticated session token."
+  },
+  {
+    date: "Jun 05, 2026",
+    title: "Stored XSS in User Profile",
+    org: "Open Source CMS",
+    severity: "Medium",
+    cvss: 5.4,
+    reward: "$500",
+    locked: false,
+    description: "Arbitrary HTML injection in the user profile bio section leading to Stored XSS.",
+    content: "## Overview\nA Stored Cross-Site Scripting (XSS) vulnerability was identified in the user profile bio section of the CMS. The application fails to sanitize user input before rendering it on the public profile page.\n\n### Description\nThe `bio` field in the user settings allows arbitrary HTML injection. When other users visit the affected profile, the malicious payload is executed in the context of their browser.\n\n### Proof of Concept (PoC)\n1. Navigate to Profile Settings > Edit Profile.\n2. In the 'Bio' field, enter the following payload:\n```html\n<img src=\"x\" onerror=\"alert(document.cookie)\">\n```\n3. Save the profile.\n4. View the public profile page. The alert box executes immediately, displaying the user's cookies.\n\n### Impact\nAttackers can steal session cookies, perform actions on behalf of the victim, or redirect users to malicious domains.\n\n### Remediation\nImplement strict input validation and context-aware output encoding. Use a reputable HTML sanitization library (like DOMPurify) before rendering user-supplied content."
+  },
+  {
+    date: "Mar 19, 2026",
+    title: "Information Disclosure via GraphQL",
+    org: "FinTech Startup",
+    severity: "High",
+    cvss: 7.2,
+    reward: "$1,200",
+    locked: true,
+    description: "Enabled Introspection leaking internal DB schema and missing field-level authorization exposing PII.",
+    content: "## Overview\nThe GraphQL API endpoint was found to have Introspection enabled in the production environment, and certain queries lacked field-level authorization, leaking sensitive PII.\n\n### Description\nBy querying the GraphQL endpoint, I was able to extract the entire database schema using an Introspection query. Further analysis revealed that the `getAllUsers` query allowed access to internal fields such as `ssn`, `bank_account_hash`, and `internal_notes` for all users.\n\n### Proof of Concept (PoC)\n```graphql\nquery {\n  getAllUsers(limit: 10) {\n    edges {\n      node {\n        id\n        email\n        ssn\n        internal_notes\n      }\n    }\n  }\n}\n```\nSending this query returns sensitive data for users other than the authenticated user.\n\n### Remediation\nDisable GraphQL Introspection in production. Implement field-level authorization using GraphQL shields or directives to ensure users can only query data they own."
+  },
+  {
+    date: "Jan 10, 2026",
+    title: "CSRF on Account Deletion",
+    org: "E-Commerce Platform",
+    severity: "Medium",
+    cvss: 6.5,
+    reward: "Swag",
+    locked: false,
+    description: "Missing anti-CSRF token on the account deletion endpoint allows one-click account destruction.",
+    content: "## Overview\nA Cross-Site Request Forgery (CSRF) vulnerability was discovered on the account deletion endpoint. The endpoint relies solely on session cookies and lacks an anti-CSRF token.\n\n### Description\nThe `/account/delete` endpoint accepts GET requests (which violates REST principles) and does not validate the origin of the request.\n\n### Proof of Concept (PoC)\nAn attacker can host the following HTML snippet on a malicious domain:\n```html\n<html>\n  <body>\n    <img src=\"https://target-ecommerce.com/account/delete\" style=\"display:none;\" />\n  </body>\n</html>\n```\nIf an authenticated user visits the attacker's page, their account is instantly deleted.\n\n### Remediation\nChange the endpoint to require a POST/DELETE HTTP method. Implement Anti-CSRF tokens (Synchronizer Token Pattern) or use `SameSite=Lax` or `Strict` cookie attributes."
+  },
+  {
+    date: "Nov 22, 2025",
+    title: "Subdomain Takeover",
+    org: "CloudService LLC",
+    severity: "High",
+    cvss: 8.2,
+    reward: "$1,000",
+    locked: true,
+    description: "Dangling CNAME record pointing to an unclaimed S3 bucket allowing subdomain takeover.",
+    content: "## Overview\nA dangling DNS record for `dev-portal.cloudservice.com` was found pointing to an unclaimed AWS S3 bucket, allowing for a subdomain takeover.\n\n### Description\nThe organization had previously mapped the subdomain to an S3 bucket for a developer portal but later deleted the bucket without removing the CNAME record from their DNS zone.\n\n### Proof of Concept (PoC)\n1. Identified the dangling CNAME pointing to `dev-portal-assets-us-east-1.s3.amazonaws.com`.\n2. Logged into AWS Console and created an S3 bucket with the exact name `dev-portal-assets-us-east-1`.\n3. Uploaded an `index.html` file containing `<h1>Subdomain Takeover by Researcher</h1>`.\n4. Navigated to `http://dev-portal.cloudservice.com` and observed the custom HTML rendering on the company's subdomain.\n\n### Impact\nAttackers can serve malicious content, host phishing campaigns, or steal cookies scoped to the root domain (`*.cloudservice.com`).\n\n### Remediation\nAudit DNS records regularly and remove CNAMEs pointing to third-party services when the underlying resource is decommissioned."
   }
 ];
 

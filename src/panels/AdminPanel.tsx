@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { useData } from '../context/DataContext';
 import { supabase } from '../supabase';
@@ -200,6 +200,34 @@ export function AdminPanel() {
   const [isLoadingContacts, setIsLoadingContacts] = useState(false);
   const [selectedMessage, setSelectedMessage] = useState<any | null>(null);
   const [searchTerms, setSearchTerms] = useState<Record<string, string>>({});
+
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [startX, setStartX] = useState(0);
+  const [scrollLeft, setScrollLeft] = useState(0);
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (!scrollContainerRef.current) return;
+    setIsDragging(true);
+    setStartX(e.pageX - scrollContainerRef.current.offsetLeft);
+    setScrollLeft(scrollContainerRef.current.scrollLeft);
+  };
+
+  const handleMouseLeave = () => {
+    setIsDragging(false);
+  };
+
+  const handleMouseUp = () => {
+    setIsDragging(false);
+  };
+
+  const handleMouseMove = (e: React.MouseEvent) => {
+    if (!isDragging || !scrollContainerRef.current) return;
+    e.preventDefault();
+    const x = e.pageX - scrollContainerRef.current.offsetLeft;
+    const walk = (x - startX) * 2;
+    scrollContainerRef.current.scrollLeft = scrollLeft - walk;
+  };
 
   const fetchContacts = async () => {
     setIsLoadingContacts(true);
@@ -540,6 +568,7 @@ export function AdminPanel() {
       label === 'detail' || 
       label === 'excerpt' || 
       label === 'desc' ||
+      label === 'description' ||
       label === 'content' ||
       label === 'threatSummary' ||
       label === 'pocRequest' ||
@@ -547,10 +576,16 @@ export function AdminPanel() {
       label === 'remediation'
     );
     const isImageField = label.toLowerCase().includes('image') || label.toLowerCase().includes('avatar') || label.toLowerCase().includes('icon');
+    const isFileField = label.toLowerCase().includes('resume') || label.toLowerCase().includes('document');
     
-    const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (file) {
+        // Prevent huge files (limit to ~5MB)
+        if (file.size > 5 * 1024 * 1024) {
+          alert("File is too large! Please upload a file smaller than 5MB.");
+          return;
+        }
         const reader = new FileReader();
         reader.onloadend = () => {
           onChange(reader.result as string);
@@ -559,15 +594,15 @@ export function AdminPanel() {
       }
     };
 
-    const uploadControl = isImageField && (
+    const uploadControl = (isImageField || isFileField) && (
       <div className="mt-2 flex items-center justify-between gap-2">
-        {val && typeof val === 'string' && val.startsWith('data:image') && (
-          <span className="text-[10px] font-mono text-emerald-400">✓ Base64 Image Loaded</span>
+        {val && typeof val === 'string' && val.startsWith('data:') && (
+          <span className="text-[10px] font-mono text-emerald-400">✓ Base64 {isImageField ? 'Image' : 'File'} Loaded</span>
         )}
         <label className="cursor-pointer flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-orange-500/20 border border-zinc-700 hover:border-orange-500/40 rounded text-[10px] font-mono text-zinc-300 hover:text-orange-400 transition-colors ml-auto">
           <Upload size={12} />
-          <span>UPLOAD IMAGE</span>
-          <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+          <span>UPLOAD {isImageField ? 'IMAGE' : 'FILE'}</span>
+          <input type="file" accept={isImageField ? "image/*" : ".pdf,.doc,.docx"} className="hidden" onChange={handleFileUpload} />
         </label>
       </div>
     );
@@ -681,8 +716,8 @@ export function AdminPanel() {
     
     const ratingPresets = (label === 'rating' || label === 'exp') 
       ? ["Critical", "High", "Medium", "Mastered", "Comfortable", "Better", "Adjust", "Am Strong", "Am Good"] 
-      : label === 'sev' 
-      ? ["critical", "high", "med", "low", "info"] 
+      : (label === 'sev' || label === 'severity')
+      ? ["Critical", "High", "Medium", "Low", "Info"] 
       : label === 'status' && !label.includes('dashboard')
       ? ["200 OK", "200 Verified", "200 Active", "201 Created", "302 Found", "403 Forbidden", "404 Not Found"]
       : null;
@@ -728,6 +763,20 @@ export function AdminPanel() {
             onChange={(e) => onChange(Number(e.target.value))}
             className="w-full bg-zinc-950 border border-zinc-800 focus:border-orange-500 rounded p-2.5 text-xs font-mono text-zinc-200 outline-none"
           />
+        </div>
+      );
+    } else if (typeof val === 'boolean') {
+      return (
+        <div className="flex flex-col">
+          <label className="flex items-center gap-2 cursor-pointer mt-1">
+            <input
+              type="checkbox"
+              checked={val}
+              onChange={(e) => onChange(e.target.checked)}
+              className="w-4 h-4 rounded bg-zinc-950 border-zinc-800 text-orange-500 focus:ring-orange-500/20"
+            />
+            <span className="font-mono text-[10px] text-zinc-400 uppercase tracking-widest">{val ? 'Enabled / True' : 'Disabled / False'}</span>
+          </label>
         </div>
       );
     } else if (isTextArea) {
@@ -1163,7 +1212,7 @@ export function AdminPanel() {
         return (
           <>
             {renderTabHeader('findings', 'Vulnerability Finding Logs', 'Showcase real-world security advisories, bug bounty targets, and CVEs.')}
-            {renderArrayEditor('findings', { method: 'GET', url: '', status: '200 OK', sev: 'high', label: '', detail: '' }, 'Vulnerability & Finding Logs')}
+            {renderArrayEditor('findings', { date: '', title: '', org: '', severity: 'Medium', cvss: 'N/A', reward: '', locked: false, description: '', content: '' }, 'Vulnerability & Finding Logs')}
           </>
         );
       case 'certs':
@@ -1611,7 +1660,14 @@ export function AdminPanel() {
       )}
 
       {/* Responsive Horizontal Navigation Pills */}
-      <div className="flex gap-1.5 overflow-x-auto pb-3 mb-6 border-b border-zinc-800/80 scrollbar-hide">
+      <div 
+        ref={scrollContainerRef}
+        onMouseDown={handleMouseDown}
+        onMouseLeave={handleMouseLeave}
+        onMouseUp={handleMouseUp}
+        onMouseMove={handleMouseMove}
+        className="flex gap-1.5 overflow-x-auto pb-3 mb-6 border-b border-zinc-800/80 scrollbar-hide cursor-grab active:cursor-grabbing"
+      >
         {tabs.map(t => {
           const Icon = t.icon;
           const isActive = activeTab === t.id;

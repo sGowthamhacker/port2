@@ -44,6 +44,7 @@ export default function App() {
       if (hash !== activeTab) {
         setPrevTab(activeTab);
         setActiveTab(hash);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     };
     window.addEventListener('hashchange', handleHashChange);
@@ -55,11 +56,94 @@ export default function App() {
       setPrevTab(activeTab);
       setActiveTab(tab);
       window.location.hash = tab;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   const [interceptOn, setInterceptOn] = useState(true);
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState<{ intent: 'next' | 'prev' | null, percent: number }>({ intent: null, percent: 0 });
+
+  // Scroll-to-navigate feature
+  const lastTransitionTime = useRef(0);
+  const scrollAccumulator = useRef(0);
+  const lastWheelTime = useRef(0);
+  const scrollFadeTimeout = useRef<any>(null);
+
+  useEffect(() => {
+    const handleWheel = (e: WheelEvent) => {
+      // Ignore if a modal/cmdk is open or if we're currently in the Admin panel which has lots of horizontal scrolling elements
+      if (isCmdkOpen || activeTab === 'admin') return;
+      
+      const now = Date.now();
+      
+      // Reset accumulator if user stops scrolling for a bit
+      if (now - lastWheelTime.current > 400) {
+        scrollAccumulator.current = 0;
+        setScrollProgress({ intent: null, percent: 0 });
+      }
+      lastWheelTime.current = now;
+
+      // 1.2s cooldown to prevent multiple rapid page skips on trackpads
+      if (now - lastTransitionTime.current < 1200) return;
+
+      if (scrollFadeTimeout.current) clearTimeout(scrollFadeTimeout.current);
+
+      const isScrollingDown = e.deltaY > 0;
+      const isScrollingUp = e.deltaY < 0;
+
+      const atBottom = Math.ceil(window.innerHeight + window.scrollY) >= document.body.offsetHeight - 10;
+      const atTop = window.scrollY <= 10;
+      const hasVerticalScrollbar = document.body.scrollHeight > window.innerHeight;
+      const scrollThreshold = window.innerHeight * 1.0; // Require 100% screen height worth of extra scrolling
+
+      if ((!hasVerticalScrollbar || atBottom) && isScrollingDown) {
+        scrollAccumulator.current += e.deltaY;
+        const currentIdx = TAB_ORDER.indexOf(activeTab);
+        const nextTab = TAB_ORDER[currentIdx + 1];
+        
+        if (currentIdx < TAB_ORDER.length - 1 && nextTab !== 'admin') {
+          const pct = Math.min(100, Math.round((scrollAccumulator.current / scrollThreshold) * 100));
+          setScrollProgress({ intent: 'next', percent: pct });
+
+          if (scrollAccumulator.current > scrollThreshold) {
+            lastTransitionTime.current = now;
+            scrollAccumulator.current = 0;
+            setScrollProgress({ intent: null, percent: 0 });
+            handleTabChange(nextTab);
+          }
+        }
+      } else if ((!hasVerticalScrollbar || atTop) && isScrollingUp) {
+        scrollAccumulator.current += Math.abs(e.deltaY);
+        const currentIdx = TAB_ORDER.indexOf(activeTab);
+        
+        if (currentIdx > 0) {
+          const pct = Math.min(100, Math.round((scrollAccumulator.current / scrollThreshold) * 100));
+          setScrollProgress({ intent: 'prev', percent: pct });
+
+          if (scrollAccumulator.current > scrollThreshold) {
+            lastTransitionTime.current = now;
+            scrollAccumulator.current = 0;
+            setScrollProgress({ intent: null, percent: 0 });
+            handleTabChange(TAB_ORDER[currentIdx - 1]);
+          }
+        }
+      } else {
+        scrollAccumulator.current = 0;
+        setScrollProgress({ intent: null, percent: 0 });
+      }
+
+      if (scrollAccumulator.current > 0) {
+        scrollFadeTimeout.current = setTimeout(() => {
+          scrollAccumulator.current = 0;
+          setScrollProgress({ intent: null, percent: 0 });
+        }, 600);
+      }
+    };
+
+    window.addEventListener('wheel', handleWheel, { passive: true });
+    return () => window.removeEventListener('wheel', handleWheel);
+  }, [activeTab, isCmdkOpen]);
 
   const getSlideDirection = () => {
     const prevIdx = TAB_ORDER.indexOf(prevTab);
@@ -118,7 +202,7 @@ export default function App() {
     switch (activeTab) {
       case 'dashboard': return <ErrorBoundary fallbackTitle="HTTP 500: Dashboard Interrupted"><Dashboard setActiveTab={setActiveTab} /></ErrorBoundary>;
       case 'target': return <ErrorBoundary fallbackTitle="HTTP 500: Target Panel Interrupted"><About /></ErrorBoundary>;
-      case 'proxy': return <ErrorBoundary fallbackTitle="HTTP 500: Proxy Intercept Interrupted"><Findings interceptOn={interceptOn} setInterceptOn={setInterceptOn} /></ErrorBoundary>;
+      case 'proxy': return <ErrorBoundary fallbackTitle="HTTP 500: Proxy Intercept Interrupted"><Findings /></ErrorBoundary>;
       case 'intruder': return <ErrorBoundary fallbackTitle="HTTP 500: Intruder Skills Interrupted"><Skills /></ErrorBoundary>;
       case 'repeater': return <ErrorBoundary fallbackTitle="HTTP 500: Repeater Projects Interrupted"><Projects /></ErrorBoundary>;
       case 'sequencer': return <ErrorBoundary fallbackTitle="HTTP 500: Sequencer Certs Interrupted"><Certs /></ErrorBoundary>;
@@ -163,6 +247,37 @@ export default function App() {
           </motion.div>
         </AnimatePresence>
       </main>
+
+      {/* Scroll Navigation Indicator */}
+      <AnimatePresence>
+        {scrollProgress.intent && scrollProgress.percent > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: scrollProgress.intent === 'next' ? 20 : -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            className={`fixed left-1/2 -translate-x-1/2 z-[100] pointer-events-none flex items-center gap-3 px-4 py-2.5 bg-zinc-950/90 backdrop-blur-md border border-orange-500/30 rounded-full shadow-[0_0_20px_rgba(249,115,22,0.15)] ${
+              scrollProgress.intent === 'next' ? 'bottom-20' : 'top-20'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {scrollProgress.intent === 'prev' && <span className="text-orange-400 font-bold">↑</span>}
+              <span className="font-mono text-xs font-bold text-zinc-200 uppercase tracking-wider">
+                {scrollProgress.intent === 'next' ? 'Next Page' : 'Previous'}
+              </span>
+              {scrollProgress.intent === 'next' && <span className="text-orange-400 font-bold">↓</span>}
+            </div>
+            <div className="w-24 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+              <div 
+                className="h-full bg-orange-500 rounded-full transition-all duration-75 ease-out"
+                style={{ width: `${scrollProgress.percent}%` }}
+              />
+            </div>
+            <span className="font-mono text-[10px] font-bold text-orange-400 w-8 text-right">
+              {scrollProgress.percent}%
+            </span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <CommandPalette 
         isOpen={isCmdkOpen} 

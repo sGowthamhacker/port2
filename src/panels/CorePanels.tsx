@@ -51,47 +51,71 @@ export const DecryptedText = ({ text, delay = 0, speed = 25 }: { text: string; d
     };
   }, [text, delay, speed]);
 
+  // Group chars into words to prevent awkward line breaks on mobile
+  const words: { isSpace: boolean; items: { char: string; index: number }[] }[] = [];
+  let currentWord: { char: string; index: number }[] = [];
+  
+  charsList.forEach((char, index) => {
+    if (char === ' ') {
+      if (currentWord.length > 0) {
+        words.push({ isSpace: false, items: currentWord });
+        currentWord = [];
+      }
+      words.push({ isSpace: true, items: [{ char, index }] });
+    } else {
+      currentWord.push({ char, index });
+    }
+  });
+  if (currentWord.length > 0) {
+    words.push({ isSpace: false, items: currentWord });
+  }
+
   return (
-    <span className="tracking-wide select-none whitespace-pre-wrap inline-flex items-center flex-wrap">
-      {charsList.map((char, index) => {
-        const isDecoded = index < Math.floor(progress) || progress >= text.length;
-        const isS = char === 'S' || char === 's';
-        const isGowthamS = text.trim() === 'Gowtham S';
-        const isLastS = isS && index === text.length - 1;
+    <span className="tracking-wide select-none block sm:inline">
+      {words.map((word, wIdx) => (
+        <span key={wIdx} className={word.isSpace ? 'inline' : 'inline-block whitespace-nowrap'}>
+          {word.items.map(({ char, index }) => {
+            const isDecoded = index < Math.floor(progress) || progress >= text.length;
+            const isS = char === 'S' || char === 's';
+            const isGowthamS = text.trim() === 'Gowtham S';
+            const isLastS = isS && index === text.length - 1;
 
-        if (isLastS && isDecoded && isGowthamS) {
-          return (
-            <motion.span
-              key={index}
-              className={`inline-block group relative transition-all duration-150 cursor-help ${
-                isDecoded 
-                  ? 'text-zinc-100' 
-                  : 'text-orange-500/80 font-mono font-bold animate-pulse'
-              }`}
-              whileHover={{ scale: 1.2 }}
-            >
-              {char}
-              {/* Lightning-effective popup */}
-              <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-3 px-3 py-1.5 bg-zinc-950 border border-emerald-500/50 rounded shadow-[0_0_15px_rgba(16,185,129,0.3)] text-[11px] text-emerald-100 opacity-0 group-hover:opacity-100 transition-all duration-200 pointer-events-none whitespace-nowrap z-50">
-                 Security • Secure • Safe
+            if (isLastS && isDecoded && isGowthamS) {
+              return (
+                <motion.span
+                  key={index}
+                  className={`inline-block group relative transition-all duration-150 cursor-help ${
+                    isDecoded 
+                      ? 'text-zinc-100' 
+                      : 'text-orange-500/80 font-mono font-bold animate-pulse'
+                  }`}
+                  whileHover={{ scale: 1.2 }}
+                >
+                  {char}
+                  {/* Dropdown Card Tag */}
+                  <span className="absolute top-full right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 mt-2 px-3 py-2 bg-zinc-900/95 border border-emerald-500/30 rounded-md shadow-[0_4px_20px_rgba(16,185,129,0.15)] text-[10px] text-emerald-300 opacity-0 group-hover:opacity-100 group-active:opacity-100 transform origin-top-right sm:origin-top -translate-y-2 group-hover:translate-y-0 group-active:translate-y-0 scale-95 group-hover:scale-100 group-active:scale-100 transition-all duration-300 pointer-events-none whitespace-nowrap z-50 flex items-center gap-2 backdrop-blur-md">
+                     <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+                     <span><strong className="text-emerald-400">S</strong>ecurity • <strong className="text-emerald-400">S</strong>ecure • <strong className="text-emerald-400">S</strong>afe</span>
+                  </span>
+                </motion.span>
+              );
+            }
+
+            return (
+              <span
+                key={index}
+                className={`transition-all duration-150 ${
+                  isDecoded 
+                    ? 'text-zinc-100' 
+                    : 'text-orange-500/80 font-mono font-bold animate-pulse'
+                }`}
+              >
+                {char}
               </span>
-            </motion.span>
-          );
-        }
-
-        return (
-          <span
-            key={index}
-            className={`transition-all duration-150 ${
-              isDecoded 
-                ? 'text-zinc-100' 
-                : 'text-orange-500/80 font-mono font-bold animate-pulse'
-            }`}
-          >
-            {char}
-          </span>
-        );
-      })}
+            );
+          })}
+        </span>
+      ))}
     </span>
   );
 };
@@ -103,10 +127,10 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full">
       <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 mt-2 w-full items-start">
-        <div className="flex-1 min-w-[300px]">
-          <div className="grid grid-cols-[auto_1fr] items-center gap-6 mb-6">
+        <div className="w-full lg:flex-1">
+          <div className="flex flex-row items-center gap-4 sm:gap-6 mb-6">
             {dashboardInfo.avatarUrl && (
-              <div className="relative w-24 h-24 md:w-28 md:h-28 self-start row-span-2">
+              <div className="relative w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 shrink-0">
                 <img 
                   src={dashboardInfo.avatarUrl} 
                   alt="Profile" 
@@ -115,18 +139,18 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
                 />
               </div>
             )}
-            <div className="self-center">
-              <h1 className="font-sans text-4xl md:text-5xl font-bold leading-tight mb-2 text-zinc-100">
+            <div className="flex flex-col items-start">
+              <h1 className="font-sans text-3xl sm:text-4xl md:text-5xl font-bold leading-tight mb-2 text-zinc-100 break-words text-left">
                 <DecryptedText text={dashboardInfo.name || "Gowtham S"} delay={100} speed={20} />
               </h1>
               {dashboardInfo.role && (
-                <div className="font-mono text-sm text-orange-400">
+                <div className="font-mono text-[13px] sm:text-sm text-orange-400 break-words">
                   <DecryptedText text={dashboardInfo.role} delay={450} speed={15} />
                 </div>
               )}
             </div>
           </div>
-          <p className="text-zinc-400 text-[15.5px] leading-[1.8] mb-8 font-body text-pretty">
+          <p className="text-zinc-400 text-[15.5px] leading-[1.8] mb-8 font-body text-pretty whitespace-pre-wrap">
             {dashboardInfo.intro}
           </p>
           <div className="flex gap-3 flex-wrap">
@@ -151,43 +175,50 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
           </div>
         </div>
         
-        <div className="flex-1 min-w-[320px] flex flex-col gap-6">
+        <div className="w-full lg:flex-1 flex flex-col gap-6 max-w-full">
           <div className="bg-[#111111] border border-zinc-800/50 rounded-xl overflow-hidden shadow-2xl">
 
           <div className="bg-[#1a1a1a] px-4 py-3 border-b border-zinc-800/50 flex justify-between items-center">
             {/* Window Controls */}
-            <div className="flex gap-2">
+            <div className="flex gap-2 shrink-0">
               <div className="w-2.5 h-2.5 rounded-full bg-[#ff5f56]"></div>
               <div className="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]"></div>
               <div className="w-2.5 h-2.5 rounded-full bg-[#27c93f]"></div>
             </div>
             {/* Title Bar */}
-            <span className="font-mono text-[11.5px] text-zinc-500 font-medium">
-              requestyour-portfolio.com/whoami
+            <span className="font-mono text-[10px] sm:text-[11.5px] text-zinc-500 font-medium truncate ml-2">
+              {dashboardInfo.host}/whoami
             </span>
           </div>
-          <pre className="p-6 font-mono text-[13px] leading-loose text-zinc-200 overflow-x-auto whitespace-pre-wrap bg-[#0c0c0e]">
-            <span className="text-[#34d399] font-bold">GET</span> <span className="text-zinc-100">/whoami HTTP/1.1</span>{'\n'}
-            <span className="text-[#38bdf8] font-semibold">Host:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.host}</span>{'\n'}
+          <pre className="p-4 sm:p-6 font-mono text-[11px] sm:text-[13px] leading-loose text-zinc-200 overflow-x-hidden whitespace-pre-wrap break-words bg-[#0c0c0e]">
+            <span className="text-[#34d399] font-bold">GET</span> <span className="text-zinc-100 break-all">/whoami HTTP/1.1</span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Host:</span> <span className="text-zinc-100 font-medium break-all">{dashboardInfo.host}</span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Role:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.role}</span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Platforms:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.platforms}</span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Focus:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.focus}</span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Experience:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.experience}</span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Location:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.location}</span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Availability:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.availability}</span>{'\n'}
-            <span className="text-[#38bdf8] font-semibold">Resume:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.resume}</span>{'\n'}
+            <span className="text-[#38bdf8] font-semibold">Resume:</span> <span className="text-zinc-100 font-medium break-all">
+              {dashboardInfo.resume?.startsWith('data:') || dashboardInfo.resume?.startsWith('http') ? (
+                <a href={dashboardInfo.resume} download="Gowtham_Resume" className="text-orange-400 hover:text-orange-300 underline decoration-orange-500/30 underline-offset-2 transition-colors inline-block break-all">
+                  [Download File]
+                </a>
+              ) : (
+                dashboardInfo.resume
+              )}
+            </span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Contact:</span>{' '}
             <span 
               id="email-hover-element" 
-              className="group/email-element relative inline-flex items-center gap-2.5 flex-wrap align-middle transition-all duration-300"
+              className="group/email-element relative inline-flex flex-wrap items-center gap-2.5 align-middle transition-all duration-300 w-full sm:w-auto mt-1 sm:mt-0"
             >
               <a 
                 href={`mailto:${dashboardInfo?.contact || 'gowthamgowtham7672@gmail.com'}`}
-                className="group/mail relative inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/30 hover:border-orange-400 text-orange-400 hover:text-orange-300 font-bold transition-all duration-300 hover:shadow-[0_0_14px_rgba(249,115,22,0.4)]"
+                className="group/mail relative inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/30 hover:border-orange-400 text-orange-400 hover:text-orange-300 font-bold transition-all duration-300 hover:shadow-[0_0_14px_rgba(249,115,22,0.4)] break-all w-fit"
                 title="Send direct email"
               >
-                <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-ping group-hover/mail:bg-amber-300" />
-                <span className="relative">
+                <span className="relative break-all">
                   {dashboardInfo?.contact || 'gowthamgowtham7672@gmail.com'}
                   {/* Absolutely positioned underline with 300ms transition duration triggered via group-hover */}
                   <span className="absolute left-0 -bottom-0.5 w-0 h-[1.5px] bg-gradient-to-r from-orange-400 to-amber-300 group-hover/email-element:w-full transition-all duration-300 ease-out pointer-events-none" />
@@ -198,7 +229,7 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
               <button
                 onClick={() => setActiveTab?.('contact')}
                 type="button"
-                className="group/hire relative inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold tracking-wide uppercase text-emerald-300 bg-gradient-to-r from-emerald-950/80 via-teal-900/60 to-emerald-950/80 border border-emerald-400/40 hover:border-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)] hover:shadow-[0_0_20px_rgba(52,211,153,0.5)] backdrop-blur-md transition-all duration-300 group-hover/email-element:border-emerald-300 group-hover/email-element:shadow-[0_0_18px_rgba(52,211,153,0.45)] group-hover/email-element:scale-105 active:scale-95 cursor-pointer overflow-hidden"
+                className="group/hire relative inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold tracking-wide uppercase text-emerald-300 bg-gradient-to-r from-emerald-950/80 via-teal-900/60 to-emerald-950/80 border border-emerald-400/40 hover:border-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)] hover:shadow-[0_0_20px_rgba(52,211,153,0.5)] backdrop-blur-md transition-all duration-300 opacity-0 -translate-x-3 pointer-events-none group-hover/email-element:opacity-100 group-hover/email-element:translate-x-0 group-hover/email-element:pointer-events-auto group-hover/email-element:border-emerald-300 group-hover/email-element:shadow-[0_0_18px_rgba(52,211,153,0.45)] hover:!scale-105 active:scale-95 cursor-pointer overflow-hidden"
               >
                 {/* Slow crystal gleam shimmer */}
                 <span className="absolute inset-0 bg-gradient-to-r from-transparent via-emerald-300/20 to-transparent -translate-x-full group-hover/hire:translate-x-full group-hover/email-element:translate-x-full transition-transform duration-700 ease-in-out pointer-events-none" />
@@ -211,14 +242,6 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
                 </span>
                 <span className="text-[10px] text-emerald-400/80 group-hover/hire:text-emerald-200 transition-colors">✨</span>
               </button>
-            </span>{'\n'}
-            <span className="text-[#38bdf8] font-semibold">Socials:</span>{' '}
-            <span className="inline-flex items-center gap-3 align-middle bg-zinc-900/50 px-2 py-1 rounded-md border border-zinc-800/80">
-              <a href="https://in.linkedin.com/in/gowtham-s-528631249" target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-[#0A66C2] transition-colors hover:scale-110 transform duration-200" title="LinkedIn"><Linkedin className="w-4 h-4" /></a>
-              <a href="https://github.com/sGowthamhacker/" target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-white transition-colors hover:scale-110 transform duration-200" title="GitHub"><Github className="w-4 h-4" /></a>
-              <a href="https://x.com/hackers_00?t=7NOXZfGHFA37-FPR-iaraA&s=09" target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-[#1DA1F2] transition-colors hover:scale-110 transform duration-200" title="X (Twitter)"><Twitter className="w-4 h-4" /></a>
-              <a href="https://www.instagram.com/gow.tham__rk?utm_source=qr&igsh=NWpveGJ6eXZ0bWM3" target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-[#E1306C] transition-colors hover:scale-110 transform duration-200" title="Instagram"><Instagram className="w-4 h-4" /></a>
-              <a href="https://wa.me/919346082957" target="_blank" rel="noreferrer" className="text-zinc-500 hover:text-[#25D366] transition-colors hover:scale-110 transform duration-200" title="WhatsApp"><MessageCircle className="w-4 h-4" /></a>
             </span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Status:</span> <span className="text-[#34d399] font-bold">{dashboardInfo.status}</span>
           </pre>
@@ -491,74 +514,329 @@ export function About() {
   );
 }
 
-export function Findings({ interceptOn, setInterceptOn }: { interceptOn: boolean, setInterceptOn: (v: boolean) => void }) {
+export function Findings() {
   const { data: { findings } } = useData();
-  const [filter, setFilter] = useState<'all'|'crit'|'high'|'med'|'info'>('all');
-  const filtered = filter === 'all' ? findings : findings.filter(f => f.sev === filter);
-  
-  return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full">
-      <div 
-        onClick={() => setInterceptOn(!interceptOn)}
-        className="flex items-center gap-2.5 mb-4 font-mono text-[11.5px] text-zinc-400 bg-zinc-900 border border-zinc-700 rounded p-2.5 cursor-pointer hover:bg-zinc-800 transition-colors"
-      >
-        <span className={`w-2 h-2 rounded-full shrink-0 ${interceptOn ? 'bg-red-500 animate-pulse' : 'bg-zinc-600'}`} />
-        {interceptOn ? 'Intercept is on — click a request to view details' : 'Intercept is off — showing full findings history'}
-      </div>
-      
-      <div className="flex gap-2 mb-4 flex-wrap">
-        {['all','crit','high','med','info'].map(f => (
+  const [selectedArticle, setSelectedArticle] = useState<any>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [hoveredDesc, setHoveredDesc] = useState<string | null>(null);
+  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
+  const hoverTimer = React.useRef<NodeJS.Timeout | null>(null);
+
+  const filteredFindings = findings.filter((f: any) => 
+    (f.title || '').toLowerCase().includes(searchQuery.toLowerCase()) || 
+    (f.org || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+    (f.description || '').toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const handleRowMouseEnter = (text: string, e: React.MouseEvent) => {
+    setMousePos({ x: e.clientX, y: e.clientY });
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => {
+      setHoveredDesc(text);
+    }, 1500);
+  };
+
+  const handleRowMouseMove = (e: React.MouseEvent) => {
+    setMousePos({ x: e.clientX, y: e.clientY });
+  };
+
+  const handleRowMouseLeave = () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    setHoveredDesc(null);
+  };
+
+  const getSeverityBadge = (sev: string) => {
+    switch (sev.toLowerCase()) {
+      case 'critical':
+        return <span className="inline-block px-1.5 py-0.5 border border-red-500/30 bg-red-500/10 text-red-500 text-[9px] uppercase tracking-wider">Critical</span>;
+      case 'high':
+        return <span className="inline-block px-1.5 py-0.5 border border-orange-500/30 bg-orange-500/10 text-orange-500 text-[9px] uppercase tracking-wider">High</span>;
+      case 'medium':
+        return <span className="inline-block px-1.5 py-0.5 border border-yellow-500/30 bg-yellow-500/10 text-yellow-500 text-[9px] uppercase tracking-wider">Medium</span>;
+      default:
+        return <span className="inline-block px-1.5 py-0.5 border border-blue-500/30 bg-blue-500/10 text-blue-400 text-[9px] uppercase tracking-wider">{sev}</span>;
+    }
+  };
+
+  if (selectedArticle) {
+    return (
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full flex flex-col min-h-[calc(100vh-86px)] bg-black">
+        <div className="mb-8 flex flex-col gap-4">
           <button 
-            key={f}
-            onClick={() => setFilter(f as any)}
-            className={`font-mono text-[11px] px-3 py-1.5 rounded border transition-colors capitalize ${filter===f ? 'bg-orange-500 text-zinc-950 border-orange-500 font-bold' : 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-zinc-200'}`}
+            onClick={() => setSelectedArticle(null)}
+            className="group self-start text-[10px] font-mono font-bold text-zinc-400 hover:text-orange-400 uppercase tracking-widest transition-all duration-300 flex items-center gap-2.5 mb-4 px-3 py-2 bg-zinc-900/50 hover:bg-orange-500/10 border border-zinc-800 hover:border-orange-500/30 rounded-md"
           >
-            {f === 'crit' ? 'Critical' : f}
+            <span className="text-zinc-500 group-hover:text-orange-500 transition-colors text-lg leading-none -mt-0.5">&larr;</span>
+            <span>Back to Findings</span>
           </button>
-        ))}
-      </div>
+          
+          <div className="flex gap-2 mb-2">
+            {getSeverityBadge(selectedArticle.severity || 'Medium')}
+            <span className="inline-block px-1.5 py-0.5 border border-orange-500/30 bg-orange-500/10 text-orange-500 text-[9px] uppercase tracking-wider">CVSS {selectedArticle.cvss || 'N/A'}</span>
+            <span className="inline-block px-1.5 py-0.5 border border-zinc-500/30 bg-zinc-800 text-zinc-300 text-[9px] uppercase tracking-wider">{selectedArticle.org || 'Unknown'}</span>
+          </div>
+
+          <h2 className="text-3xl md:text-4xl font-mono font-bold text-zinc-100 tracking-tighter">
+            {selectedArticle.title || "Untitled Report"}
+          </h2>
+          
+          <div className="flex items-center gap-4 text-zinc-500 font-mono text-[10px] uppercase pb-6 border-b border-zinc-800/80">
+            <span>Date: {selectedArticle.date || "Recent"}</span>
+            <span className="text-orange-500">Reward: {selectedArticle.reward || "Swag"}</span>
+          </div>
+        </div>
+
+        <div className="w-full">
+          {selectedArticle.locked ? (
+            <div className="flex flex-col items-center justify-center py-24 text-center border border-dashed border-red-900/50 bg-red-950/10 mt-8 mb-8">
+              <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center mb-6">
+                <Lock className="w-8 h-8 text-red-500" />
+              </div>
+              <h3 className="font-mono text-2xl font-bold text-red-500 tracking-widest uppercase mb-4">Classified Report</h3>
+              <p className="font-mono text-zinc-400 max-w-md mx-auto text-sm leading-relaxed">
+                ERROR: HTTP 403 FORBIDDEN.<br/><br/>
+                This vulnerability report is currently under a Non-Disclosure Agreement (NDA) or the affected organization has not authorized public disclosure.
+              </p>
+            </div>
+          ) : (
+            <div className="markdown-body font-mono text-zinc-200 text-[14px] leading-relaxed 
+              [&>h2]:text-xl [&>h2]:font-bold [&>h2]:text-orange-400 [&>h2]:mb-6 [&>h2]:mt-12 [&>h2]:uppercase [&>h2]:border-b [&>h2]:border-zinc-800 [&>h2]:pb-2
+              [&>h3]:text-lg [&>h3]:font-bold [&>h3]:text-orange-500 [&>h3]:mb-4 [&>h3]:mt-8
+              [&>p]:mb-6 
+              [&>ul]:list-square [&>ul]:pl-6 [&>ul]:mb-6 [&>li]:mb-2 [&>li::marker]:text-orange-500
+              [&>pre]:bg-black [&>pre]:border [&>pre]:border-orange-900/50 [&>pre]:p-5 [&>pre]:overflow-x-auto [&>pre]:my-8 [&>pre]:font-mono [&>pre]:text-[12px] [&>pre]:text-orange-300 [&>pre]:shadow-[0_0_15px_rgba(249,115,22,0.05)]
+              [&>code]:bg-zinc-900 [&>code]:text-orange-400 [&>code]:px-1.5 [&>code]:py-0.5 [&>code]:border [&>code]:border-zinc-800 [&>code]:font-mono [&>code]:text-[12px]
+              [&>blockquote]:border-l-2 [&>blockquote]:border-orange-500 [&>blockquote]:pl-4 [&>blockquote]:italic [&>blockquote]:text-zinc-500
+              [&>a]:text-orange-400 [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-orange-300
+            ">
+              {selectedArticle.content ? (
+                <ReactMarkdown>{selectedArticle.content}</ReactMarkdown>
+              ) : (
+                <p>No detailed writeup available for this finding.</p>
+              )}
+            </div>
+          )}
+          
+          <div className="mt-20 pt-8 border-t border-zinc-900 font-mono text-[10px] text-zinc-600 text-center uppercase tracking-widest">
+            EOF (End of File)
+          </div>
+        </div>
+      </motion.div>
+    );
+  }
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full flex flex-col min-h-0 bg-black min-h-[calc(100vh-86px)]">
       
-      <div className="border border-zinc-700 rounded-xl overflow-hidden overflow-x-auto">
-        <table className="w-full text-left font-mono text-xs">
-          <thead className="bg-zinc-800/80 text-zinc-500 uppercase tracking-wide text-[10px] border-b border-zinc-700">
-            <tr><th className="p-3 w-6"></th><th className="p-3 w-10">#</th><th className="p-3">Method</th><th className="p-3">URL</th><th className="p-3">Status</th><th className="p-3">Severity</th></tr>
+      {/* Terminal Header */}
+      <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="flex flex-col gap-3">
+          <h2 className="text-3xl font-mono font-bold text-zinc-100 uppercase tracking-tighter">
+            My Findings
+          </h2>
+          <p className="text-zinc-500 font-mono text-xs max-w-2xl leading-relaxed mt-2">
+            &gt; Indexing discovered vulnerabilities, technical writeups, and proof-of-concept exploits.
+          </p>
+        </div>
+        <div className="w-full md:w-64">
+          <input 
+            type="text"
+            placeholder="search findings..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full bg-[#050505] border border-zinc-800 focus:border-orange-500 text-zinc-300 font-mono text-xs px-3 py-2 outline-none transition-colors"
+          />
+        </div>
+      </div>
+
+      {/* Desktop/Tablet View - Table */}
+      <div className="hidden lg:block w-full overflow-x-auto border border-zinc-800 bg-[#050505]">
+        <table className="w-full text-left font-mono text-xs whitespace-nowrap">
+          <thead className="text-[10px] text-zinc-500 uppercase tracking-widest bg-zinc-900 border-b border-zinc-800">
+            <tr>
+              <th className="px-4 py-3 border-r border-zinc-800 text-center w-12">#</th>
+              <th className="px-4 py-3 border-r border-zinc-800">Date</th>
+              <th className="px-4 py-3 border-r border-zinc-800 w-1/3">Title</th>
+              <th className="px-4 py-3 border-r border-zinc-800">Org Name</th>
+              <th className="px-4 py-3 border-r border-zinc-800 text-center">Severity</th>
+              <th className="px-4 py-3 border-r border-zinc-800 text-center">CVSS</th>
+              <th className="px-4 py-3 border-r border-zinc-800 text-right">Reward</th>
+              <th className="px-4 py-3 text-center">Action</th>
+            </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-800/50">
-            {filtered.map((f,i) => (
-              <ExpandableRow key={i} render={(open) => (
-                <>
-                  <td className="p-3 text-zinc-500 text-center"><span className={`inline-block transition-transform ${open?'rotate-90':''}`}>▸</span></td>
-                  <td className="p-3 text-zinc-400">{i+1}</td>
-                  <td className="p-3 text-emerald-400 font-bold">{f.method}</td>
-                  <td className="p-3 text-zinc-200">{f.url}</td>
-                  <td className={`p-3 font-bold ${f.status.startsWith('2') ? 'text-emerald-400' : (f.status.startsWith('3') ? 'text-blue-400' : (f.status.startsWith('4') || f.status.startsWith('5') ? 'text-orange-400' : 'text-emerald-400'))}`}>{f.status}</td>
-                  <td className="p-3"><Badge sev={f.sev as any} /></td>
-                </>
-              )}>
-                <div className="p-4 bg-zinc-900/50 border-t border-zinc-700/50 border-dashed">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <div className="text-[9.5px] text-zinc-500 uppercase tracking-widest mb-1.5">Request</div>
-                      <pre className="bg-zinc-950 border border-zinc-800 rounded p-3 text-[11px] text-zinc-400 overflow-x-auto whitespace-pre-wrap leading-relaxed">
-                        {f.method} {f.url} HTTP/1.1{'\n'}Host: target.local{'\n'}User-Agent: BugBounty-Hunter/v2.4 (Recon-Mode){'\n'}Authorization: Bearer [YOUR_ACCESS_TOKEN]{'\n'}X-Exploit-Vector: Manual-Testing{'\n'}X-Target-Scope: In-Scope-Assets{'\n'}X-Injection-Attempt: false{'\n'}Accept-Challenge: HackerOne, Bugcrowd{'\n'}X-Finding-Id: F-{(i+1).toString().padStart(3,'0')}
-                      </pre>
-                    </div>
-                    <div>
-                      <div className="text-[9.5px] text-zinc-500 uppercase tracking-widest mb-1.5">Response</div>
-                      <pre className="bg-zinc-950 border border-zinc-800 rounded p-3 text-[11px] text-zinc-400 overflow-x-auto whitespace-pre-wrap leading-relaxed">
-                        HTTP/1.1 {f.status}{'\n'}Server: Form-Handler/v1.0{'\n'}Content-Type: application/json{'\n'}X-Message-Status: Queued{'\n'}Severity: {f.sev}{'\n'}Reported-Via: HackerOne
-                      </pre>
-                    </div>
-                  </div>
-                  <div className="mt-3 font-body text-[13px] text-zinc-400 leading-relaxed whitespace-pre-wrap break-words">
-                    <strong className="text-zinc-200">{f.label}.</strong> {f.detail}
-                  </div>
-                </div>
-              </ExpandableRow>
-            ))}
+          <tbody>
+            {filteredFindings.map((f: any, i: number) => {
+              const date = f.date || "Recent";
+              const title = f.title || f.label || "Untitled Report";
+              const org = f.org || "Private Program";
+              const severity = f.severity || "Medium";
+              const cvss = f.cvss || "N/A";
+              const reward = f.reward || "Swag";
+              const descText = f.description ? f.description : (f.content ? f.content.substring(0, 150).replace(/[#*`\n]/g, ' ').replace(/\s+/g, ' ').trim() + "..." : "No detailed description available.");
+
+              return (
+                <React.Fragment key={i}>
+                  <tr 
+                    className="hover:bg-zinc-900/50 transition-colors group"
+                  >
+                    <td className="px-4 py-4 border-r border-zinc-800 text-zinc-600 text-center group-hover:text-orange-500 transition-colors">
+                      0{i + 1}
+                    </td>
+                    <td className="px-4 py-4 border-r border-zinc-800 text-zinc-500">
+                      {date}
+                    </td>
+                    <td className="px-4 py-4 border-r border-zinc-800 text-zinc-300 font-bold group-hover:text-orange-400 transition-colors truncate max-w-xs">
+                      {title}
+                    </td>
+                    <td className="px-4 py-4 border-r border-zinc-800 text-zinc-400 truncate max-w-[150px]">
+                      {org}
+                    </td>
+                    <td className="px-4 py-4 border-r border-zinc-800 text-center">
+                      {getSeverityBadge(severity)}
+                    </td>
+                    <td className="px-4 py-4 border-r border-zinc-800 text-zinc-400 text-center">
+                      {cvss}
+                    </td>
+                    <td className="px-4 py-4 border-r border-zinc-800 text-orange-500 font-bold text-right tracking-wider group-hover:text-orange-400">
+                      {reward}
+                    </td>
+                    <td className="px-4 py-4 text-center">
+                      <button 
+                        onClick={() => setSelectedArticle(f)}
+                        className={`text-[9px] font-mono font-bold uppercase tracking-widest px-2.5 py-1.5 border transition-colors ${f.locked ? 'text-red-500 border-red-900/50 bg-red-950/10 hover:bg-red-950/30' : 'text-orange-500 border-orange-900/50 bg-orange-950/10 hover:bg-orange-950/30'}`}
+                      >
+                        {f.locked ? 'Locked 🔒' : 'View ▸'}
+                      </button>
+                    </td>
+                  </tr>
+                  <tr className="border-b border-zinc-900 bg-black/40 relative z-0 hover:z-50 cursor-crosshair">
+                    <td colSpan={8} className="p-0 max-w-0 relative">
+                      <div 
+                        className="flex w-full relative items-center gap-3 px-4 py-2 opacity-80 hover:opacity-100 transition-opacity group/row"
+                        onMouseEnter={(e) => handleRowMouseEnter(descText, e)}
+                        onMouseMove={handleRowMouseMove}
+                        onMouseLeave={handleRowMouseLeave}
+                      >
+                        <span className="text-[9px] text-zinc-500 uppercase tracking-widest shrink-0 font-mono">
+                          <span className="text-orange-500 mr-2">↳</span> DESC:
+                        </span>
+                        <div 
+                          className="flex-1 overflow-hidden relative group"
+                          style={{ WebkitMaskImage: 'linear-gradient(to right, transparent, black 15px, black calc(100% - 15px), transparent)', maskImage: 'linear-gradient(to right, transparent, black 15px, black calc(100% - 15px), transparent)' }}
+                        >
+                          <div className="animate-marquee whitespace-nowrap text-[10px] text-white font-bold font-mono inline-block">
+                            {[...Array(10)].map((_, idx) => (
+                              <span key={idx} className="pr-16">{descText}</span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                </React.Fragment>
+              );
+            })}
+            {filteredFindings.length === 0 && (
+              <tr>
+                <td colSpan={8} className="px-4 py-12 text-center text-zinc-600 uppercase tracking-widest text-[10px]">
+                  ERROR: NO_RECORDS_FOUND
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
+
+      {/* Mobile View - Cards */}
+      <div className="lg:hidden flex flex-col gap-4">
+        {filteredFindings.map((f: any, i: number) => {
+          const date = f.date || "Recent";
+          const title = f.title || f.label || "Untitled Report";
+          const org = f.org || "Private Program";
+          const severity = f.severity || "Medium";
+          const cvss = f.cvss || "N/A";
+          const reward = f.reward || "Swag";
+          const descText = f.description ? f.description : (f.content ? f.content.substring(0, 150).replace(/[#*`\n]/g, ' ').replace(/\s+/g, ' ').trim() + "..." : "No detailed description available.");
+
+          return (
+            <div key={i} className="bg-[#050505] border border-zinc-800 rounded-lg overflow-hidden flex flex-col">
+              <div className="p-4 border-b border-zinc-800 flex flex-col gap-3">
+                <div className="flex justify-between items-start gap-3">
+                  <div className="font-mono text-zinc-300 font-bold text-sm leading-snug break-words">{title}</div>
+                  <div className="shrink-0">{getSeverityBadge(severity)}</div>
+                </div>
+                
+                <div className="grid grid-cols-2 gap-y-2 gap-x-4 font-mono text-[11px]">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-zinc-600 uppercase tracking-widest text-[9px]">Target</span>
+                    <span className="text-zinc-400 truncate">{org}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-zinc-600 uppercase tracking-widest text-[9px]">Date</span>
+                    <span className="text-zinc-400">{date}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-zinc-600 uppercase tracking-widest text-[9px]">CVSS</span>
+                    <span className="text-zinc-400">{cvss}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-zinc-600 uppercase tracking-widest text-[9px]">Reward</span>
+                    <span className="text-orange-500 font-bold">{reward}</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div className="px-4 py-3 bg-zinc-950/50 border-b border-zinc-800">
+                <p className="font-mono text-[10px] text-zinc-500 leading-relaxed line-clamp-3">
+                  <span className="text-orange-500 font-bold mr-1">↳</span>
+                  {descText}
+                </p>
+              </div>
+
+              <div className="p-3">
+                <button 
+                  onClick={() => setSelectedArticle(f)}
+                  className={`w-full text-[10px] font-mono font-bold uppercase tracking-widest py-2.5 border rounded-md transition-colors ${f.locked ? 'text-red-500 border-red-900/50 bg-red-950/10 hover:bg-red-950/30' : 'text-orange-500 border-orange-900/50 bg-orange-950/10 hover:bg-orange-950/30'}`}
+                >
+                  {f.locked ? 'Locked 🔒' : 'View Report ▸'}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+        {filteredFindings.length === 0 && (
+          <div className="p-12 border border-zinc-800 bg-[#050505] rounded-lg text-center text-zinc-600 uppercase tracking-widest text-[10px] font-mono">
+            ERROR: NO_RECORDS_FOUND
+          </div>
+        )}
+      </div>
+      
+      <div className="mt-8 pt-4 border-t border-zinc-900 font-mono text-[10px] text-zinc-600 uppercase tracking-widest flex items-center justify-between">
+         <span>EOF (End of File)</span>
+         <span>Total Findings: {filteredFindings.length}</span>
+      </div>
+
+      {/* Fixed Mouse-Tracking Tooltip Overlay with Delay */}
+      {hoveredDesc && (
+        <div 
+          className="fixed z-[9999] pointer-events-none w-max max-w-[90vw] md:max-w-5xl bg-[#050505] border border-zinc-700/80 shadow-[0_0_80px_rgba(0,0,0,0.9)] p-4 rounded-md text-left"
+          style={{ 
+            left: 0, 
+            top: 0,
+            transform: `translate(clamp(16px, ${mousePos.x + 16}px, calc(100vw - 100% - 16px)), clamp(16px, ${mousePos.y + 16}px, calc(100vh - 100% - 16px)))`,
+          }}
+        >
+          <div className="text-orange-400 font-bold mb-2 uppercase tracking-widest text-[10px] flex items-center gap-2 border-b border-zinc-800/80 pb-2">
+            <span className="w-2 h-2 rounded-full bg-orange-500/20 flex items-center justify-center">
+              <span className="w-1 h-1 rounded-full bg-orange-500 animate-pulse"></span>
+            </span>
+            Full Description
+          </div>
+          <div className="text-[11px] text-zinc-300 font-mono leading-relaxed whitespace-pre-wrap break-words">
+            {hoveredDesc}
+          </div>
+        </div>
+      )}
     </motion.div>
   );
 }
@@ -569,13 +847,20 @@ export function Contact() {
   const [form, setForm] = useState({name:'', email:'', message:''});
   const [status, setStatus] = useState<'draft'|'sending...'|'202 Accepted'|'error'>('draft');
   const [errorMessage, setErrorMessage] = useState('');
+  const [verifyState, setVerifyState] = useState<'idle'|'verifying'|'verified'>('idle');
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   
-  const rawRequest = `POST /api/contact HTTP/1.1\nHost: ${typeof window !== 'undefined' ? window.location.host : 'localhost:3000'}\nUser-Agent: Secure-Form-Client/v1.0\nContent-Type: application/json\nX-CSRF-Token: a94a8fe5ccb19ba61c4c08\n\n{\n  "name": "${form.name}",\n  "email": "${form.email}",\n  "message": "${form.message.replace(/\n/g, '\\\\n')}"\n}`;
+  const rawRequest = `POST /api/contact HTTP/1.1\nHost: ${typeof window !== 'undefined' ? window.location.host : 'localhost:3000'}\nUser-Agent: Secure-Form-Client/v1.0\nContent-Type: application/json\nX-CSRF-Token: a94a8fe5ccb19ba61c4c08\n${captchaToken ? `X-Captcha-Token: ${captchaToken}\n` : ''}\n{\n  "name": "${form.name}",\n  "email": "${form.email}",\n  "message": "${form.message.replace(/\n/g, '\\n')}"\n}`;
 
   const handleSend = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
       setErrorMessage('Please provide name, email, and message');
+      return;
+    }
+    
+    if (verifyState !== 'verified' || !captchaToken) {
+      setErrorMessage('Please verify that you are human');
       return;
     }
 
@@ -586,6 +871,7 @@ export function Contact() {
       name: form.name.trim(),
       email: form.email.trim(),
       message: form.message.trim(),
+      captcha_token: captchaToken,
       timestamp: new Date().toISOString(),
     };
 
@@ -659,7 +945,7 @@ export function Contact() {
                 required
                 value={form.message} 
                 onChange={e=>{setForm({...form,message:e.target.value}); setStatus('draft');}} 
-                className="w-full bg-zinc-950 border border-zinc-700 focus:border-orange-500 rounded p-2.5 text-[13px] text-zinc-100 outline-none transition-colors min-h-[90px] resize-y" 
+                className="w-full bg-zinc-950 border border-zinc-700 focus:border-orange-500 rounded p-2.5 text-[13px] text-zinc-100 outline-none transition-colors min-h-[120px] resize-y" 
                 placeholder="What do you want to work on?" 
               />
             </div>
@@ -669,14 +955,52 @@ export function Contact() {
                 {errorMessage}
               </div>
             )}
-            
-            <button 
-              type="submit"
-              disabled={status === 'sending...'}
-              className="font-mono text-[11px] font-bold px-4 py-2.5 rounded border border-orange-500 bg-orange-500 text-zinc-950 hover:bg-orange-400 disabled:opacity-50 transition-colors cursor-pointer"
-            >
-              {status === 'sending...' ? 'Transmitting to SMTP...' : 'Send request ▸'}
-            </button>
+               
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mt-2">
+              {/* Verify Human (Captcha Style) */}
+              <button 
+                type="button"
+                onClick={() => {
+                  if (verifyState !== 'idle') return;
+                  setVerifyState('verifying');
+                  setTimeout(() => {
+                    setVerifyState('verified');
+                    const generatedToken = `gs-sec-${Math.random().toString(36).substring(2,15)}-${Date.now()}`;
+                    setCaptchaToken(generatedToken);
+                  }, 1200);
+                }}
+                className={`flex items-center gap-3 cursor-pointer group bg-zinc-950 border rounded px-3 py-2.5 transition-colors ${verifyState === 'verified' ? 'border-orange-500/50' : 'border-zinc-800 hover:border-zinc-700'}`}
+              >
+                <div className="w-6 h-6 rounded-sm border bg-zinc-900 border-zinc-700 flex items-center justify-center shrink-0 shadow-inner">
+                  {verifyState === 'idle' && (
+                     <div className="w-full h-full group-hover:bg-zinc-800 transition-colors" />
+                  )}
+                  {verifyState === 'verifying' && (
+                     <svg className="animate-spin w-3.5 h-3.5 text-orange-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                     </svg>
+                  )}
+                  {verifyState === 'verified' && (
+                     <svg className="w-4 h-4 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                       <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                     </svg>
+                  )}
+                </div>
+                <span className={`font-mono text-[11px] uppercase tracking-widest ${verifyState === 'verified' ? 'text-orange-500' : 'text-zinc-500 group-hover:text-zinc-400'} transition-colors`}>
+                  {verifyState === 'verifying' ? 'Verifying...' : 'Verify Human'}
+                </span>
+              </button>
+
+              {/* Submit Button */}
+              <button 
+                type="submit"
+                disabled={status === 'sending...' || verifyState !== 'verified'}
+                className={`font-mono text-[11px] font-bold px-4 py-2.5 rounded border transition-colors ${verifyState === 'verified' ? 'border-orange-500 bg-orange-500 text-zinc-950 hover:bg-orange-400 cursor-pointer' : 'border-zinc-700 bg-zinc-800 text-zinc-500 cursor-not-allowed'}`}
+              >
+                {status === 'sending...' ? 'Transmitting to SMTP...' : 'Send request ▸'}
+              </button>
+            </div>
           </form>
           
           <div className="mt-5 pt-3 border-t border-zinc-800/50 space-y-2 font-mono text-xs">
@@ -699,6 +1023,9 @@ export function Contact() {
               <div>User-Agent: Secure-Form-Client/v1.0</div>
               <div>Content-Type: application/json</div>
               <div>X-CSRF-Token: a94a8fe5ccb19ba61c4c08</div>
+              {captchaToken && (
+                <div className="text-orange-400">X-Captcha-Token: {captchaToken}</div>
+              )}
               <br />
               <div>{"{"}</div>
               <div>{`  "name": "${form.name}",`}</div>
@@ -710,6 +1037,9 @@ export function Contact() {
                 {`,`}
               </div>
               <div>{`  "message": "${form.message.replace(/\n/g, '\\\\n')}"`}</div>
+              {captchaToken && (
+                <div>{`  "captcha_token": "${captchaToken}"`}</div>
+              )}
               <div>{"}"}</div>
             </pre>
           </div>

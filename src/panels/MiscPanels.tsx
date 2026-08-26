@@ -15,7 +15,7 @@ import {
   ExternalLink, 
   Tag, 
   Download, 
-  CheckCircle2, 
+  CheckCircle2, Loader2, 
   Sparkles, 
   ChevronRight, 
   FileText, 
@@ -452,20 +452,37 @@ export function Blog() {
     }
   }, [selectedPostIndex]);
 
+  const [installingIndex, setInstallingIndex] = useState<number | null>(null);
+
   const toggleInstall = (index: number, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    setInstalledPosts(prev => {
-      const next = new Set(prev);
-      if (next.has(index)) {
+    
+    // If it's already installed, let's remove it instantly
+    if (installedPosts.has(index)) {
+      setInstalledPosts(prev => {
+        const next = new Set(prev);
         next.delete(index);
-      } else {
+        try {
+          localStorage.setItem('installed_bapps', JSON.stringify(Array.from(next)));
+        } catch {}
+        return next;
+      });
+      return;
+    }
+
+    // Simulate installation delay for animation
+    setInstallingIndex(index);
+    setTimeout(() => {
+      setInstalledPosts(prev => {
+        const next = new Set(prev);
         next.add(index);
-      }
-      try {
-        localStorage.setItem('installed_bapps', JSON.stringify(Array.from(next)));
-      } catch {}
-      return next;
-    });
+        try {
+          localStorage.setItem('installed_bapps', JSON.stringify(Array.from(next)));
+        } catch {}
+        return next;
+      });
+      setInstallingIndex(null);
+    }, 1500); // 1.5 seconds mock installation
   };
 
   const categories = useMemo(() => {
@@ -602,13 +619,13 @@ export function Blog() {
               className="font-mono text-xs font-bold px-3 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 hover:border-orange-500/60 flex items-center gap-1.5 transition-all group"
             >
               <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform text-orange-400" />
-              <span>Back to BApp Feed</span>
+              <span>Back to Articles Feed</span>
             </button>
             
             <div className="hidden md:flex items-center gap-2 font-mono text-[11px] text-zinc-500">
               <span>Extender</span>
               <span>/</span>
-              <span>BApp Store</span>
+              <span>Research Articles</span>
               <span>/</span>
               <span className={`${colorStyles.accentText} font-semibold truncate max-w-[260px]`}>{currentPost.name}</span>
             </div>
@@ -629,14 +646,27 @@ export function Blog() {
 
             <button
               onClick={() => toggleInstall(selectedPostIndex)}
+              disabled={installingIndex === selectedPostIndex}
               className={`font-bold px-3 py-1.5 rounded border transition-all flex items-center gap-1.5 ${
-                isInstalled 
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400' 
-                  : 'bg-zinc-900 border-zinc-700 text-zinc-200 hover:border-orange-500/50'
+                installingIndex === selectedPostIndex
+                  ? 'bg-orange-500/10 border-orange-500/30 text-orange-400 cursor-wait'
+                  : isInstalled 
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400' 
+                    : 'bg-zinc-900 border-zinc-700 text-zinc-200 hover:border-orange-500/50'
               }`}
             >
-              {isInstalled ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Download className={`w-3.5 h-3.5 ${colorStyles.accentText}`} />}
-              <span>{isInstalled ? 'Installed BApp ✓' : 'Install BApp'}</span>
+              {installingIndex === selectedPostIndex ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : isInstalled ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Download className={`w-3.5 h-3.5 ${colorStyles.accentText}`} />
+              )}
+              <span>
+                {installingIndex === selectedPostIndex 
+                  ? 'Installing...' 
+                  : isInstalled ? 'Installed ✓' : 'Install'}
+              </span>
             </button>
           </div>
         </div>
@@ -746,13 +776,13 @@ export function Blog() {
                 <div className="max-w-md mx-auto space-y-2">
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 font-mono text-[10.5px] font-bold uppercase">
                     <ShieldAlert className="w-3.5 h-3.5" />
-                    <span>BApp Extension Not Installed</span>
+                    <span>Extension Not Installed</span>
                   </div>
                   <h3 className="font-sans font-bold text-xl sm:text-2xl text-zinc-100 mt-2">
                     Unlock Full Research & PoCs
                   </h3>
                   <p className="font-mono text-xs text-zinc-400 leading-relaxed">
-                    The vulnerability analysis, interactive Burp HTTP repeater captures, and remediation codebase are protected. Install the <strong className="text-orange-400 font-semibold">"{currentPost.name}"</strong> BApp extension package to access the full writeup.
+                    The vulnerability analysis, interactive Burp HTTP repeater captures, and remediation codebase are protected. Install the <strong className="text-orange-400 font-semibold">"{currentPost.name}"</strong> extension package to access the full writeup.
                   </p>
                 </div>
 
@@ -762,7 +792,7 @@ export function Blog() {
                     className="font-mono text-xs font-bold px-6 py-3 rounded-lg bg-orange-500 hover:bg-orange-400 text-zinc-950 border border-orange-400 transition-all inline-flex items-center gap-2 shadow-[0_0_20px_rgba(249,115,22,0.4)]"
                   >
                     <Download className="w-4 h-4" />
-                    <span>Install BApp Extension to Unlock (100% Free)</span>
+                    <span>Install Extension to Unlock (100% Free)</span>
                   </button>
                 </div>
               </div>
@@ -951,7 +981,7 @@ export function Blog() {
     );
   }
 
-  // BApp Store Feed / Main Blog List View
+  // Research Articles Feed / Main Blog List View
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 md:p-8 w-full flex flex-col gap-6">
       
@@ -963,7 +993,7 @@ export function Blog() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search BApp writeups, exploit methodologies, and tags..."
+            placeholder="Search writeups, exploit methodologies, and tags..."
             className="w-full bg-zinc-900/80 border border-zinc-700 focus:border-orange-500 rounded-lg pl-10 pr-10 py-2.5 text-xs font-mono text-zinc-200 placeholder:text-zinc-500 outline-none transition-colors shadow-inner"
           />
           {searchQuery && (
@@ -1005,14 +1035,27 @@ export function Blog() {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={(e) => toggleInstall(post.originalIndex, e)}
+                      disabled={installingIndex === post.originalIndex}
                       className={`font-bold px-3 py-1 rounded border transition-all flex items-center gap-1.5 text-[10.5px] ${
-                        isInstalled
-                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
-                          : 'bg-zinc-950 border-zinc-700 text-zinc-300 hover:border-zinc-500'
+                        installingIndex === post.originalIndex
+                          ? 'bg-orange-500/10 border-orange-500/30 text-orange-400 cursor-wait'
+                          : isInstalled
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                            : 'bg-zinc-950 border-zinc-700 text-zinc-300 hover:border-zinc-500'
                       }`}
                     >
-                      {isInstalled ? <Check className="w-3 h-3 text-emerald-400" /> : <Download className="w-3 h-3 text-orange-400" />}
-                      <span>{isInstalled ? 'Installed ✓' : 'Install BApp'}</span>
+                      {installingIndex === post.originalIndex ? (
+                        <Loader2 className="w-3 h-3 animate-spin text-orange-400" />
+                      ) : isInstalled ? (
+                        <Check className="w-3 h-3 text-emerald-400" />
+                      ) : (
+                        <Download className="w-3 h-3 text-orange-400" />
+                      )}
+                      <span>
+                        {installingIndex === post.originalIndex 
+                          ? 'Installing...' 
+                          : isInstalled ? 'Installed ✓' : 'Install'}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -1073,7 +1116,7 @@ export function Blog() {
                     ) : (
                       <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-500 bg-zinc-950/60 px-3 py-1.5 rounded border border-zinc-800/80">
                         <Lock className="w-3.5 h-3.5 text-zinc-600" />
-                        <span>Click <strong className="text-orange-400 font-semibold">"Install BApp"</strong> above to unlock article</span>
+                        <span>Click <strong className="text-orange-400 font-semibold">"Install"</strong> above to unlock article</span>
                       </div>
                     )}
                   </div>
@@ -1083,7 +1126,7 @@ export function Blog() {
           })
         ) : (
           <div className="border border-dashed border-zinc-800 rounded-lg p-10 text-center font-mono text-xs text-zinc-500 bg-zinc-950/40">
-            No research writeups or BApps matched "{searchQuery}".
+            No research writeups matched "{searchQuery}".
           </div>
         )}
       </div>
