@@ -7,6 +7,9 @@
 }
 
 @layer base {
+  html, body {
+    overscroll-behavior-y: none;
+  }
   body {
     @apply bg-zinc-950 text-zinc-200 font-body antialiased selection:bg-orange-500 selection:text-zinc-950;
   }
