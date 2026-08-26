@@ -138,12 +138,12 @@ export function Toolbar({
         <a 
           href="#contact" 
           onClick={() => setActiveTab('contact')}
-          className="hidden sm:inline-flex relative items-center justify-center p-0.5 overflow-hidden text-xs font-mono font-medium rounded-full group bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500 text-white shadow-[0_0_20px_rgba(249,115,22,0.4)] hover:shadow-[0_0_30px_rgba(249,115,22,0.7)] transition-all duration-300 transform hover:scale-105 active:scale-95"
+          className="flex h-[26px] sm:h-8 relative items-center justify-center p-[1px] sm:p-0.5 overflow-hidden text-xs font-mono font-medium rounded-full group bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500 text-white shadow-[0_0_20px_rgba(249,115,22,0.4)] hover:shadow-[0_0_30px_rgba(249,115,22,0.7)] transition-all duration-300 transform hover:scale-105 active:scale-95"
           title="Hire Me / Get in Touch"
         >
-          <span className="relative px-2.5 py-1 sm:px-3.5 sm:py-1.5 transition-all ease-in duration-75 bg-zinc-950 rounded-full group-hover:bg-zinc-900 font-bold tracking-wider uppercase text-[9px] sm:text-[11px] flex items-center gap-1 text-orange-400 group-hover:text-orange-300">
+          <span className="w-full h-full relative px-2.5 sm:px-4 transition-all ease-in duration-75 bg-zinc-950 rounded-full group-hover:bg-zinc-900 font-bold tracking-wider uppercase text-[9px] sm:text-[11px] flex items-center justify-center gap-1 text-orange-400 group-hover:text-orange-300">
             <span>⚡</span>
-            <span className="hidden sm:inline">Hire Me</span>
+            <span className="mt-[1px]">Hire Me</span>
           </span>
         </a>
 

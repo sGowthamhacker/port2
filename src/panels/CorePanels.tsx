@@ -150,7 +150,7 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
               )}
             </div>
           </div>
-          <p className="text-zinc-400 text-[15.5px] leading-[1.8] mb-8 font-body text-pretty whitespace-pre-wrap">
+          <p className="text-zinc-400 text-[15.5px] leading-[1.8] mb-8 font-body whitespace-pre-line text-justify md:text-left">
             {dashboardInfo.intro}
           </p>
           <div className="flex gap-3 flex-wrap">
@@ -229,7 +229,7 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
               <button
                 onClick={() => setActiveTab?.('contact')}
                 type="button"
-                className="group/hire relative inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold tracking-wide uppercase text-emerald-300 bg-gradient-to-r from-emerald-950/80 via-teal-900/60 to-emerald-950/80 border border-emerald-400/40 hover:border-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)] hover:shadow-[0_0_20px_rgba(52,211,153,0.5)] backdrop-blur-md transition-all duration-300 opacity-0 -translate-x-3 pointer-events-none group-hover/email-element:opacity-100 group-hover/email-element:translate-x-0 group-hover/email-element:pointer-events-auto group-hover/email-element:border-emerald-300 group-hover/email-element:shadow-[0_0_18px_rgba(52,211,153,0.45)] hover:!scale-105 active:scale-95 cursor-pointer overflow-hidden"
+                className="group/hire relative inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold tracking-wide uppercase text-emerald-300 bg-gradient-to-r from-emerald-950/80 via-teal-900/60 to-emerald-950/80 border border-emerald-400/40 hover:border-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)] hover:shadow-[0_0_20px_rgba(52,211,153,0.5)] backdrop-blur-md transition-all duration-300 opacity-100 sm:opacity-0 translate-x-0 sm:-translate-x-3 pointer-events-auto sm:pointer-events-none group-hover/email-element:opacity-100 group-hover/email-element:translate-x-0 group-hover/email-element:pointer-events-auto group-hover/email-element:border-emerald-300 group-hover/email-element:shadow-[0_0_18px_rgba(52,211,153,0.45)] hover:!scale-105 active:scale-95 cursor-pointer overflow-hidden mt-1 sm:mt-0"
               >
                 {/* Slow crystal gleam shimmer */}
                 <span className="absolute inset-0 bg-gradient-to-r from-transparent via-emerald-300/20 to-transparent -translate-x-full group-hover/hire:translate-x-full group-hover/email-element:translate-x-full transition-transform duration-700 ease-in-out pointer-events-none" />
