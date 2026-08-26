@@ -956,7 +956,7 @@ export function Contact() {
               </div>
             )}
                
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mt-2">
+            <div className="flex flex-row justify-between items-center gap-2 sm:gap-4 mt-2 w-full">
               {/* Verify Human (Captcha Style) */}
               <button 
                 type="button"
@@ -969,25 +969,25 @@ export function Contact() {
                     setCaptchaToken(generatedToken);
                   }, 1200);
                 }}
-                className={`flex items-center gap-3 cursor-pointer group bg-zinc-950 border rounded px-3 py-2.5 transition-colors ${verifyState === 'verified' ? 'border-orange-500/50' : 'border-zinc-800 hover:border-zinc-700'}`}
+                className={`flex items-center gap-2 sm:gap-3 cursor-pointer group bg-zinc-950 border rounded px-2 sm:px-3 py-2 sm:py-2.5 transition-colors ${verifyState === 'verified' ? 'border-orange-500/50' : 'border-zinc-800 hover:border-zinc-700'}`}
               >
-                <div className="w-6 h-6 rounded-sm border bg-zinc-900 border-zinc-700 flex items-center justify-center shrink-0 shadow-inner">
+                <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-sm border bg-zinc-900 border-zinc-700 flex items-center justify-center shrink-0 shadow-inner">
                   {verifyState === 'idle' && (
                      <div className="w-full h-full group-hover:bg-zinc-800 transition-colors" />
                   )}
                   {verifyState === 'verifying' && (
-                     <svg className="animate-spin w-3.5 h-3.5 text-orange-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                     <svg className="animate-spin w-3 h-3 sm:w-3.5 sm:h-3.5 text-orange-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                      </svg>
                   )}
                   {verifyState === 'verified' && (
-                     <svg className="w-4 h-4 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                     <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                      </svg>
                   )}
                 </div>
-                <span className={`font-mono text-[11px] uppercase tracking-widest ${verifyState === 'verified' ? 'text-orange-500' : 'text-zinc-500 group-hover:text-zinc-400'} transition-colors`}>
+                <span className={`font-mono whitespace-nowrap text-[9px] sm:text-[11px] uppercase tracking-wider sm:tracking-widest ${verifyState === 'verified' ? 'text-orange-500' : 'text-zinc-500 group-hover:text-zinc-400'} transition-colors`}>
                   {verifyState === 'verifying' ? 'Verifying...' : 'Verify Human'}
                 </span>
               </button>
@@ -996,9 +996,9 @@ export function Contact() {
               <button 
                 type="submit"
                 disabled={status === 'sending...' || verifyState !== 'verified'}
-                className={`font-mono text-[11px] font-bold px-4 py-2.5 rounded border transition-colors ${verifyState === 'verified' ? 'border-orange-500 bg-orange-500 text-zinc-950 hover:bg-orange-400 cursor-pointer' : 'border-zinc-700 bg-zinc-800 text-zinc-500 cursor-not-allowed'}`}
+                className={`font-mono whitespace-nowrap text-[9px] sm:text-[11px] font-bold px-3 py-2 sm:px-4 sm:py-2.5 rounded border transition-colors ${verifyState === 'verified' ? 'border-orange-500 bg-orange-500 text-zinc-950 hover:bg-orange-400 cursor-pointer' : 'border-zinc-700 bg-zinc-800 text-zinc-500 cursor-not-allowed'}`}
               >
-                {status === 'sending...' ? 'Transmitting to SMTP...' : 'Send request ▸'}
+                {status === 'sending...' ? 'Transmitting...' : 'Send request ▸'}
               </button>
             </div>
           </form>
