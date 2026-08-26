@@ -62,6 +62,7 @@ export default function App() {
 
   const [interceptOn, setInterceptOn] = useState(true);
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [scrollProgress, setScrollProgress] = useState<{ intent: 'next' | 'prev' | null, percent: number }>({ intent: null, percent: 0 });
 
   // Scroll-to-navigate feature
@@ -299,6 +300,8 @@ export default function App() {
         activeTab={activeTab} 
         setActiveTab={handleTabChange} 
         onOpenCmdk={() => setIsCmdkOpen(true)}
+        isMobileMenuOpen={isMobileMenuOpen}
+        setIsMobileMenuOpen={setIsMobileMenuOpen}
       />
       
       <main className="flex-1 w-full overflow-x-hidden relative min-h-[calc(100vh-86px)]">
@@ -354,7 +357,9 @@ export default function App() {
         onSelect={handleTabChange} 
       />
       
-      <StatusBar interceptOn={interceptOn} setInterceptOn={setInterceptOn} />
+      <div className={isCmdkOpen || isMobileMenuOpen ? "hidden md:block" : "block"}>
+        <StatusBar interceptOn={interceptOn} setInterceptOn={setInterceptOn} />
+      </div>
     </div>
   );
 }

@@ -6,12 +6,16 @@ import { motion } from 'motion/react';
 
 export function Toolbar({ 
   activeTab, 
-  setActiveTab,
-  onOpenCmdk
+  setActiveTab, 
+  onOpenCmdk,
+  isMobileMenuOpen,
+  setIsMobileMenuOpen
 }: { 
   activeTab: TabId, 
   setActiveTab: (id: TabId) => void,
-  onOpenCmdk: () => void
+  onOpenCmdk: () => void,
+  isMobileMenuOpen: boolean,
+  setIsMobileMenuOpen: (val: boolean) => void
 }) {
   const [showSettings, setShowSettings] = useState(false);
   const [themeMode, setThemeMode] = useState<'dark'|'light'>(() => {
@@ -21,7 +25,6 @@ export function Toolbar({
     const saved = localStorage.getItem('app_zoomLevel');
     return saved ? parseFloat(saved) : 1;
   });
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
 
   // Apply saved theme and zoom on mount
@@ -148,13 +151,13 @@ export function Toolbar({
         {isMobileMenuOpen && (
           <div 
             onClick={() => setIsMobileMenuOpen(false)}
-            className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 sm:hidden transition-opacity duration-300"
+            className="fixed inset-0 bg-black/70 backdrop-blur-md z-[60] sm:hidden transition-opacity duration-300"
           />
         )}
 
         {/* Mobile Drawer Navigation Sidebar panel */}
         <div 
-          className={`fixed top-0 bottom-0 left-0 w-[280px] bg-zinc-950 border-r border-zinc-800/80 z-50 p-5 flex flex-col justify-between sm:hidden transition-transform duration-300 ease-out text-left ${
+          className={`fixed top-0 bottom-0 left-0 w-[280px] bg-zinc-950 border-r border-zinc-800/80 z-[60] p-5 flex flex-col justify-between sm:hidden transition-transform duration-300 ease-out text-left ${
             isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
