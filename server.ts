@@ -15,6 +15,51 @@ async function startServer() {
     res.json({ status: "ok" });
   });
 
+  // Supabase Keep-Alive Route (to prevent free tier pausing)
+  app.get("/api/ping-db", async (req, res) => {
+    try {
+      const supabaseUrl = process.env.VITE_SUPABASE_URL;
+      const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+
+      if (!supabaseUrl || !supabaseKey) {
+        return res.status(500).json({ status: "skipped", message: "Supabase credentials not found." });
+      }
+
+      // Make a lightweight REST request to Supabase to keep it active
+      const response = await fetch(`${supabaseUrl}/rest/v1/portfolio?select=id&limit=1`, {
+        headers: {
+          "apikey": supabaseKey,
+          "Authorization": `Bearer ${supabaseKey}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Supabase responded with status ${response.status}`);
+      }
+
+      res.json({ status: "success", message: "Supabase database pinged successfully." });
+    } catch (error: any) {
+      console.error("Database Ping Error:", error);
+      res.status(500).json({ status: "error", message: error?.message || String(error) });
+    }
+  });
+
+  // Internal Cron: Also ping it every 12 hours automatically (if the server stays awake)
+  setInterval(async () => {
+    try {
+      const supabaseUrl = process.env.VITE_SUPABASE_URL;
+      const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+      if (supabaseUrl && supabaseKey) {
+        await fetch(`${supabaseUrl}/rest/v1/portfolio?select=id&limit=1`, {
+          headers: { "apikey": supabaseKey, "Authorization": `Bearer ${supabaseKey}` }
+        });
+        console.log(`[Auto-Ping] Supabase kept alive at ${new Date().toISOString()}`);
+      }
+    } catch (e) {
+      console.error("[Auto-Ping] Failed to ping Supabase", e);
+    }
+  }, 12 * 60 * 60 * 1000);
+
   // Contact form submission and direct SMTP email delivery
   app.post("/api/contact", async (req, res) => {
     try {

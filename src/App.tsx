@@ -8,6 +8,7 @@ import { Skills, Projects, Certs, Tech } from './panels/ToolPanels';
 import { Education, Blog } from './panels/MiscPanels';
 import { AdminPanel } from './panels/AdminPanel';
 import { motion, AnimatePresence } from 'motion/react';
+import { useHistoryModal } from './hooks/useHistoryModal';
 
 const TAB_ORDER: TabId[] = [
   'dashboard',
@@ -63,6 +64,8 @@ export default function App() {
   const [interceptOn, setInterceptOn] = useState(true);
   const [isCmdkOpen, setIsCmdkOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  useHistoryModal({ isOpen: isMobileMenuOpen, setIsOpen: setIsMobileMenuOpen, modalName: "mobileMenu" });
+  useHistoryModal({ isOpen: isCmdkOpen, setIsOpen: setIsCmdkOpen, modalName: "cmdk" });
   const [scrollProgress, setScrollProgress] = useState<{ intent: 'next' | 'prev' | null, percent: number }>({ intent: null, percent: 0 });
 
   // Scroll-to-navigate feature
@@ -92,7 +95,7 @@ export default function App() {
     };
 
     const processScroll = (e: Event, rawDeltaY: number, thresholdMultiplier: number = 1.0) => {
-      if (isCmdkOpen || activeTab === 'admin') return;
+      if (isCmdkOpen || activeTab === 'admin' || document.querySelector('.no-global-scroll')) return;
       
       // If the user is scrolling inside a nested scrollable element (like a card), ignore global scroll
       if (canScrollElement(e.target as HTMLElement, rawDeltaY)) {

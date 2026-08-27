@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import ReactMarkdown from 'react-markdown';
 import { Folder, FolderOpen, ChevronDown, Linkedin, Github, Twitter, Instagram, MessageCircle, Lock, Network, Activity, ShieldCheck } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { supabase } from '../supabase';
 import { Signature } from '../components/Signature';
+import { useHistoryModal } from '../hooks/useHistoryModal';
 
 export const Eyebrow = ({ children }: { children: React.ReactNode }) => (
   <div className="font-mono text-[11px] text-orange-400 tracking-[1.5px] uppercase mb-4 flex gap-2">
@@ -13,7 +14,7 @@ export const Eyebrow = ({ children }: { children: React.ReactNode }) => (
 );
 
 // High-level creative deciphering terminal text animation component
-export const DecryptedText = ({ text, delay = 0, speed = 25 }: { text: string; delay?: number; speed?: number }) => {
+export const DecryptedText = ({ text, delay = 0, speed = 25, resolvedClassName = "text-zinc-100", scrambledClassName = "text-orange-500/80 font-mono font-bold animate-pulse" }: { text: string; delay?: number; speed?: number; resolvedClassName?: string; scrambledClassName?: string }) => {
   const [charsList, setCharsList] = useState<string[]>(text.split(''));
   const [progress, setProgress] = useState(0);
   
@@ -86,8 +87,8 @@ export const DecryptedText = ({ text, delay = 0, speed = 25 }: { text: string; d
                   key={index}
                   className={`inline-block group relative transition-all duration-150 cursor-help ${
                     isDecoded 
-                      ? 'text-zinc-100' 
-                      : 'text-orange-500/80 font-mono font-bold animate-pulse'
+                      ? resolvedClassName 
+                      : scrambledClassName
                   }`}
                   whileHover={{ scale: 1.2 }}
                 >
@@ -106,8 +107,8 @@ export const DecryptedText = ({ text, delay = 0, speed = 25 }: { text: string; d
                 key={index}
                 className={`transition-all duration-150 ${
                   isDecoded 
-                    ? 'text-zinc-100' 
-                    : 'text-orange-500/80 font-mono font-bold animate-pulse'
+                    ? resolvedClassName 
+                    : scrambledClassName
                 }`}
               >
                 {char}
@@ -522,11 +523,23 @@ export function Findings() {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const hoverTimer = React.useRef<NodeJS.Timeout | null>(null);
 
+  useHistoryModal({ isOpen: !!selectedArticle, setIsOpen: (open) => !open && setSelectedArticle(null), modalName: "article" });
+
+  const ITEMS_PER_PAGE = 10;
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery]);
+
   const filteredFindings = findings.filter((f: any) => 
     (f.title || '').toLowerCase().includes(searchQuery.toLowerCase()) || 
     (f.org || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
     (f.description || '').toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  const totalPages = Math.ceil(filteredFindings.length / ITEMS_PER_PAGE) || 1;
+  const paginatedFindings = filteredFindings.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
 
   const handleRowMouseEnter = (text: string, e: React.MouseEvent) => {
     setMousePos({ x: e.clientX, y: e.clientY });
@@ -560,7 +573,7 @@ export function Findings() {
 
   if (selectedArticle) {
     return (
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full flex flex-col min-h-[calc(100vh-86px)] bg-black">
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full flex flex-col min-h-[calc(100vh-86px)] bg-black no-global-scroll">
         <div className="mb-8 flex flex-col gap-4">
           <button 
             onClick={() => setSelectedArticle(null)}
@@ -634,9 +647,16 @@ export function Findings() {
           <h2 className="text-3xl font-mono font-bold text-zinc-100 uppercase tracking-tighter">
             My Findings
           </h2>
-          <p className="text-zinc-500 font-mono text-xs max-w-2xl leading-relaxed mt-2">
-            &gt; Indexing discovered vulnerabilities, technical writeups, and proof-of-concept exploits.
-          </p>
+          <div className="font-mono text-xs max-w-2xl leading-relaxed mt-3 flex flex-col gap-1.5 p-3 bg-zinc-900/40 border-l-2 border-orange-500 rounded-r-md">
+            <span className="text-zinc-400">
+              <span className="text-orange-500 font-bold mr-2">&gt;</span>
+              Indexing discovered vulnerabilities, technical writeups, and proof-of-concept exploits.
+            </span>
+            <span className="text-zinc-300">
+              <span className="text-orange-500 font-bold mr-2">&gt;</span>
+              These are some of <strong className="text-orange-500"><DecryptedText text="my favorite findings" delay={200} speed={25} resolvedClassName="text-orange-500" scrambledClassName="text-zinc-600 font-mono font-bold animate-pulse" /></strong> out of the <strong className="text-orange-400 bg-orange-500/10 px-1.5 py-0.5 rounded border border-orange-500/20">100+</strong> I have found.
+            </span>
+          </div>
         </div>
         <div className="w-full md:w-64">
           <input 
@@ -665,7 +685,8 @@ export function Findings() {
             </tr>
           </thead>
           <tbody>
-            {filteredFindings.map((f: any, i: number) => {
+            {paginatedFindings.map((f: any, i: number) => {
+              const actualIndex = (currentPage - 1) * ITEMS_PER_PAGE + i;
               const date = f.date || "Recent";
               const title = f.title || f.label || "Untitled Report";
               const org = f.org || "Private Program";
@@ -680,7 +701,7 @@ export function Findings() {
                     className="hover:bg-zinc-900/50 transition-colors group"
                   >
                     <td className="px-4 py-4 border-r border-zinc-800 text-zinc-600 text-center group-hover:text-orange-500 transition-colors">
-                      0{i + 1}
+                      {(actualIndex + 1).toString().padStart(2, '0')}
                     </td>
                     <td className="px-4 py-4 border-r border-zinc-800 text-zinc-500">
                       {date}
@@ -749,7 +770,8 @@ export function Findings() {
 
       {/* Mobile View - Cards */}
       <div className="lg:hidden flex flex-col gap-4">
-        {filteredFindings.map((f: any, i: number) => {
+        {paginatedFindings.map((f: any, i: number) => {
+          const actualIndex = (currentPage - 1) * ITEMS_PER_PAGE + i;
           const date = f.date || "Recent";
           const title = f.title || f.label || "Untitled Report";
           const org = f.org || "Private Program";
@@ -811,9 +833,45 @@ export function Findings() {
         )}
       </div>
       
-      <div className="mt-8 pt-4 border-t border-zinc-900 font-mono text-[10px] text-zinc-600 uppercase tracking-widest flex items-center justify-between">
-         <span>EOF (End of File)</span>
-         <span>Total Findings: {filteredFindings.length}</span>
+      <div className="mt-8 flex flex-col items-center gap-4">
+        {totalPages > 1 && (
+          <div className="flex items-center gap-2 font-mono text-xs">
+            <button 
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+              className="px-3 py-1.5 border border-zinc-800 rounded hover:border-orange-500/50 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-400 hover:text-orange-400 transition-colors bg-zinc-950"
+            >
+              PREV
+            </button>
+            <div className="flex items-center gap-1">
+              {[...Array(totalPages)].map((_, p) => (
+                <button
+                  key={p}
+                  onClick={() => setCurrentPage(p + 1)}
+                  className={`w-8 h-8 flex items-center justify-center border rounded transition-colors ${
+                    currentPage === p + 1 
+                      ? 'border-orange-500/50 text-orange-400 bg-orange-500/10' 
+                      : 'border-zinc-800 text-zinc-500 hover:border-orange-500/30 hover:text-zinc-300 bg-zinc-950'
+                  }`}
+                >
+                  {p + 1}
+                </button>
+              ))}
+            </div>
+            <button 
+              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+              className="px-3 py-1.5 border border-zinc-800 rounded hover:border-orange-500/50 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-400 hover:text-orange-400 transition-colors bg-zinc-950"
+            >
+              NEXT
+            </button>
+          </div>
+        )}
+        
+        <div className="w-full pt-4 border-t border-zinc-900 font-mono text-[10px] text-zinc-600 uppercase tracking-widest flex items-center justify-between">
+           <span>EOF (End of File)</span>
+           <span>Total Findings: {filteredFindings.length}</span>
+        </div>
       </div>
 
       {/* Fixed Mouse-Tracking Tooltip Overlay with Delay */}
@@ -995,10 +1053,16 @@ export function Contact() {
               {/* Submit Button */}
               <button 
                 type="submit"
-                disabled={status === 'sending...' || verifyState !== 'verified'}
-                className={`font-mono whitespace-nowrap text-[9px] sm:text-[11px] font-bold px-3 py-2 sm:px-4 sm:py-2.5 rounded border transition-colors ${verifyState === 'verified' ? 'border-orange-500 bg-orange-500 text-zinc-950 hover:bg-orange-400 cursor-pointer' : 'border-zinc-700 bg-zinc-800 text-zinc-500 cursor-not-allowed'}`}
+                disabled={status === 'sending...' || status === '202 Accepted' || verifyState !== 'verified'}
+                className={`font-mono whitespace-nowrap text-[9px] sm:text-[11px] font-bold px-3 py-2 sm:px-4 sm:py-2.5 rounded border transition-colors ${
+                  status === '202 Accepted' 
+                    ? 'border-orange-500 bg-orange-500/10 text-orange-500 cursor-default'
+                    : verifyState === 'verified' 
+                      ? 'border-orange-500 bg-orange-500 text-zinc-950 hover:bg-orange-400 cursor-pointer' 
+                      : 'border-zinc-700 bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                }`}
               >
-                {status === 'sending...' ? 'Transmitting...' : 'Send request ▸'}
+                {status === 'sending...' ? 'Transmitting...' : status === '202 Accepted' ? 'Request Sent ✓' : 'Send request ▸'}
               </button>
             </div>
           </form>
@@ -1045,15 +1109,16 @@ export function Contact() {
           </div>
           
           {/* Signature Block */}
-          <div className="flex flex-col items-end justify-end w-full -mt-4 relative z-10 opacity-80 hover:opacity-100 transition-opacity pr-2">
-            <span className="font-mono text-[9px] text-zinc-500 uppercase tracking-widest border-b border-zinc-700/50 pb-1 mb-1">
-              Identity Verified
+          <div className="flex flex-col items-end justify-end w-full -mt-4 relative z-10 opacity-90 hover:opacity-100 transition-opacity pr-2">
+            <span className={`font-mono text-[9px] uppercase tracking-widest border-b border-zinc-700/50 pb-1 mb-1 transition-colors ${status === '202 Accepted' ? 'text-orange-500' : 'text-zinc-500'}`}>
+              {status === '202 Accepted' ? 'Request Accepted & Identity Verified' : 'Identity Verified'}
             </span>
             <div className="w-[160px] h-[60px] relative -mr-3">
               <Signature
+                key={status === '202 Accepted' ? 'accepted' : 'default'}
                 once={false}
                 inView={false}
-                className="drop-shadow-md"
+                className={status === '202 Accepted' ? "drop-shadow-[0_0_8px_rgba(249,115,22,0.4)]" : "drop-shadow-md"}
                 color="#fb923c"
               />
             </div>

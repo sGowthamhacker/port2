@@ -369,19 +369,19 @@ export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolea
     <div className="fixed bottom-0 left-0 right-0 h-[30px] bg-zinc-900 border-t border-zinc-800 flex items-center gap-5 px-4 font-mono text-[10px] text-zinc-400 z-50 overflow-x-auto whitespace-nowrap">
       <button 
         onClick={() => setInterceptOn(!interceptOn)}
-        className="flex items-center gap-1.5 hover:text-zinc-200 transition-colors"
+        className="hidden sm:flex items-center gap-1.5 hover:text-zinc-200 transition-colors"
       >
         <span className={interceptOn ? "text-emerald-400" : "text-zinc-600"}>●</span>
         Intercept: {interceptOn ? 'ON' : 'OFF'}
       </button>
-      <div className="flex items-center gap-1.5">Requests: <span className="text-zinc-200">{reqCount}</span></div>
-      <div className="flex items-center gap-1.5">Last: <span className="text-zinc-200">{lastReq}</span></div>
+      <div className="hidden sm:flex items-center gap-1.5">Requests: <span className="text-zinc-200">{reqCount}</span></div>
+      <div className="hidden sm:flex items-center gap-1.5">Last: <span className="text-zinc-200">{lastReq}</span></div>
       <div className="flex items-center gap-1.5">
-        Scope: <a href={`https://${hostname}`} target="_blank" rel="noreferrer" className="hover:text-zinc-200 transition-colors underline decoration-zinc-700 underline-offset-2 hover:decoration-zinc-400">{hostname}</a>
+        <span className="hidden sm:inline">Scope:</span> <a href={`https://${hostname}`} target="_blank" rel="noreferrer" className="hover:text-zinc-200 transition-colors underline decoration-zinc-700 underline-offset-2 hover:decoration-zinc-400">{hostname}</a>
       </div>
       <div className="ml-auto flex items-center gap-4 text-zinc-500">
         <span className="hidden sm:inline">Portfolio UI — built for {hostname}</span>
-        <div className="flex items-center gap-3 border-l border-zinc-800 pl-4">
+        <div className="flex items-center gap-3 sm:border-l sm:border-zinc-800 sm:pl-4">
           <a href="mailto:gowthamgowtham7672@gmail.com" target="_blank" rel="noreferrer" className="hover:text-[#EA4335] transition-colors" title="Email">
             <Mail className="w-3.5 h-3.5" />
           </a>

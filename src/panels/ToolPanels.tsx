@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useHistoryModal } from '../hooks/useHistoryModal';
 import ReactMarkdown from 'react-markdown';
 import { 
   ArrowUpDown, 
@@ -68,6 +69,9 @@ export function Projects() {
     req: 'GET /projects HTTP/1.1\nHost: target.local',
     res: 'HTTP/1.1 200 OK\n\n[Project ready]'
   };
+
+  const [viewProjectModalOpen, setViewProjectModalOpen] = useState(false);
+  useHistoryModal({ isOpen: viewProjectModalOpen, setIsOpen: setViewProjectModalOpen, modalName: "projectView" });
 
   const handleSend = () => {
     setStatus('pending');
@@ -166,7 +170,7 @@ export function Projects() {
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 md:p-10 w-full">
       <div className="flex flex-col lg:flex-row gap-5">
-        <div className="w-full lg:w-[230px] shrink-0 border border-zinc-700 rounded-md overflow-hidden bg-zinc-900 divide-y divide-zinc-800/50 flex flex-col h-fit max-h-[400px] lg:max-h-[calc(100vh-140px)] overflow-y-auto scrollbar-hide">
+        <div className="w-full lg:w-[230px] shrink-0 border border-zinc-700 rounded-md overflow-hidden bg-zinc-900 divide-y divide-zinc-800/50 flex flex-col max-h-[250px] lg:max-h-[calc(100vh-140px)] overflow-y-auto scrollbar-hide">
           {projects.map((proj, i) => (
             <div 
               key={i} 
@@ -180,7 +184,7 @@ export function Projects() {
         </div>
         
         <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="border border-zinc-700 rounded-md bg-zinc-900 flex flex-col overflow-hidden h-[400px] lg:h-[calc(100vh-140px)]">
+          <div className="border border-zinc-700 rounded-md bg-zinc-900 flex flex-col overflow-hidden min-h-[200px] h-auto lg:h-[calc(100vh-140px)]">
             <div className="bg-zinc-800/80 px-3 py-2 border-b border-zinc-700 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex justify-between items-center">
               <span>Request</span>
               <div className="flex gap-2">
@@ -193,10 +197,13 @@ export function Projects() {
             </div>
           </div>
           
-          <div className="border border-zinc-700 rounded-md bg-zinc-900 flex flex-col overflow-hidden h-[400px] lg:h-[calc(100vh-140px)]">
+          <div className="border border-zinc-700 rounded-md bg-zinc-900 flex flex-col overflow-hidden min-h-[200px] h-auto lg:h-[calc(100vh-140px)]">
             <div className="bg-zinc-800/80 px-3 py-2 border-b border-zinc-700 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex justify-between items-center">
               <span>Response</span>
               <div className="flex gap-2 items-center">
+                {p.projectUrl && status !== '—' && status !== 'pending' && (
+                  <button onClick={() => setViewProjectModalOpen(true)} className="px-2 py-1 bg-zinc-700/50 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-600 transition-colors flex items-center gap-1.5"><Eye className="w-3 h-3" /> Render Project</button>
+                )}
                 <button onClick={() => copyToClipboard(resText)} className="px-2 py-1 border border-zinc-700 text-zinc-400 rounded hover:text-zinc-200 transition-colors">Copy</button>
                 <span className={`text-right font-bold ml-2 ${status === '—' ? 'text-zinc-500' : (status === 'pending' ? 'text-yellow-400' : (status.startsWith('2') ? 'text-emerald-400' : (status.startsWith('3') ? 'text-blue-400' : (status.startsWith('4') || status.startsWith('5') ? 'text-orange-400' : 'text-emerald-400'))))}`}>{status}</span>
               </div>
@@ -211,6 +218,41 @@ export function Projects() {
           </div>
         </div>
       </div>
+
+      <AnimatePresence>
+        {viewProjectModalOpen && p.projectUrl && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 md:p-10 bg-black/80 backdrop-blur-sm" onClick={() => setViewProjectModalOpen(false)}>
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              onClick={e => e.stopPropagation()}
+              className="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-2xl w-full max-w-5xl h-[80vh] flex flex-col"
+            >
+              <div className="flex justify-between items-center px-4 py-3 border-b border-zinc-800 bg-zinc-900/50">
+                <div className="flex items-center gap-2 text-zinc-300 font-mono text-xs">
+                  <ExternalLink className="w-3.5 h-3.5 text-orange-400" />
+                  <span>{p.name} - Preview</span>
+                </div>
+                <button 
+                  onClick={() => setViewProjectModalOpen(false)}
+                  className="p-1 hover:bg-zinc-800 rounded-md text-zinc-500 hover:text-zinc-300 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 bg-zinc-950 relative rounded-b-xl overflow-hidden">
+                <iframe 
+                  src={p.projectUrl} 
+                  className="absolute inset-0 w-full h-full border-0 bg-white" 
+                  title={`${p.name} Preview`}
+                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                />
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
@@ -223,6 +265,9 @@ export function Certs() {
   const [selectedCertDetail, setSelectedCertDetail] = useState<any | null>(null);
   const [filterView, setFilterView] = useState<'all' | 'experience' | 'certs'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  useHistoryModal({ isOpen: !!selectedImage, setIsOpen: (open) => !open && setSelectedImage(null), modalName: "certImage" });
+  useHistoryModal({ isOpen: !!selectedCertDetail, setIsOpen: (open) => !open && setSelectedCertDetail(null), modalName: "certDetail" });
 
   // Fallback enriched security details when description array is empty
   const getEnrichedBullets = (exp: { role: string; company: string; description: string[] }, idx: number) => {

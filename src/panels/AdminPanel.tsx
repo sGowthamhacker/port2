@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
+import { useHistoryModal } from '../hooks/useHistoryModal';
 import { useData } from '../context/DataContext';
 import { supabase } from '../supabase';
 import * as defaultData from '../data';
@@ -199,7 +200,26 @@ export function AdminPanel() {
   const [contactsList, setContactsList] = useState<any[]>([]);
   const [isLoadingContacts, setIsLoadingContacts] = useState(false);
   const [selectedMessage, setSelectedMessage] = useState<any | null>(null);
+  useHistoryModal({ isOpen: !!selectedMessage, setIsOpen: (open) => !open && setSelectedMessage(null), modalName: "adminMessage" });
   const [searchTerms, setSearchTerms] = useState<Record<string, string>>({});
+  const [arrayPages, setArrayPages] = useState<Record<string, number>>({});
+
+  const [confirmDialog, setConfirmDialog] = useState<{isOpen: boolean; title: string; message: string; onConfirm: () => void; isDestructive?: boolean; confirmText?: string;}>({ isOpen: false, title: '', message: '', onConfirm: () => {} });
+  const [alertDialog, setAlertDialog] = useState<{isOpen: boolean; title: string; message: string;}>({ isOpen: false, title: '', message: '' });
+
+  const customConfirm = (title: string, message: string, onConfirm: () => void, isDestructive = true, confirmText = "Confirm") => {
+    setConfirmDialog({ isOpen: true, title, message, onConfirm, isDestructive, confirmText });
+  };
+  
+  const customAlert = (title: string, message: string) => {
+    setAlertDialog({ isOpen: true, title, message });
+  };
+
+
+  const handleSearchChange = (category: string, value: string) => {
+    setSearchTerms(prev => ({ ...prev, [category]: value }));
+    setArrayPages(prev => ({ ...prev, [category]: 1 }));
+  };
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -307,10 +327,10 @@ export function AdminPanel() {
         const merged = { ...localData, ...parsed };
         setLocalData(merged);
         setJsonText(JSON.stringify(merged, null, 2));
-        alert('YAML parsed and applied to memory successfully! Click "Save Changes" to commit to Database.');
+        customAlert("Message", 'YAML parsed and applied to memory successfully! Click "Save Changes" to commit to Database.');
       }
     } catch (err: any) {
-      alert(`YAML Parse Error: ${err.message || 'Invalid YAML format'}`);
+      customAlert("Message", `YAML Parse Error: ${err.message || 'Invalid YAML format'}`);
     }
   };
 
@@ -321,10 +341,10 @@ export function AdminPanel() {
         const merged = { ...localData, ...parsed };
         setLocalData(merged);
         setYamlText(convertJsonToYaml(merged));
-        alert('JSON parsed and applied to memory successfully! Click "Save Changes" to commit to Database.');
+        customAlert("Message", 'JSON parsed and applied to memory successfully! Click "Save Changes" to commit to Database.');
       }
     } catch (err: any) {
-      alert(`JSON Parse Error: ${err.message || 'Invalid JSON format'}`);
+      customAlert("Message", `JSON Parse Error: ${err.message || 'Invalid JSON format'}`);
     }
   };
 
@@ -410,7 +430,7 @@ export function AdminPanel() {
       setTimeout(() => setSaveStatus('idle'), 2500);
     } catch (e: any) {
       setSaveStatus('error');
-      alert('Save Error: ' + e.message);
+      customAlert("Message", 'Save Error: ' + e.message);
     }
   };
 
@@ -425,7 +445,7 @@ export function AdminPanel() {
       setTimeout(() => setResetStatus('idle'), 3000);
     } catch (e: any) {
       setResetStatus('error');
-      alert('Reset Error: ' + e.message);
+      customAlert("Message", 'Reset Error: ' + e.message);
     }
   };
 
@@ -461,10 +481,12 @@ export function AdminPanel() {
   };
 
   const handleRemoveItem = (category: string, index: number) => {
-    const newData = { ...localData } as any;
-    newData[category] = (newData[category] || []).filter((_: any, i: number) => i !== index);
-    setLocalData(newData);
-    updateData(newData).catch(() => {});
+    customConfirm('Delete Item', 'Are you sure you want to delete this item?', () => {
+      const newData = { ...localData } as any;
+      newData[category] = (newData[category] || []).filter((_: any, i: number) => i !== index);
+      setLocalData(newData);
+      updateData(newData).catch(() => {});
+    });
   };
 
   const handleMoveItem = (category: string, index: number, direction: 'up' | 'down') => {
@@ -503,58 +525,63 @@ export function AdminPanel() {
   };
 
   const handleResetCategory = (category: string) => {
-    const newData = { ...localData } as any;
-    newData[category] = JSON.parse(JSON.stringify((defaultData as any)[category] || []));
-    setLocalData(newData);
-    updateData(newData).catch(() => {});
+    customConfirm('Reset Section', `Are you sure you want to reset all data in ${category} to default? This will overwrite your changes.`, () => {
+      const newData = { ...localData } as any;
+      newData[category] = JSON.parse(JSON.stringify((defaultData as any)[category] || []));
+      setLocalData(newData);
+      updateData(newData).catch(() => {});
+    });
   };
 
   const handleClearCategory = (category: string) => {
-    const newData = { ...localData } as any;
-    if (Array.isArray(newData[category])) {
-      newData[category] = [];
-    } else if (typeof newData[category] === 'object' && newData[category] !== null) {
-      const blankObj: any = {};
-      Object.keys(newData[category]).forEach(k => {
-        blankObj[k] = typeof newData[category][k] === 'number' ? 0 : '';
-      });
-      newData[category] = blankObj;
-    }
-    setLocalData(newData);
-    updateData(newData).catch(() => {});
+    customConfirm('Clear Section', `Are you sure you want to completely clear the ${category} section?`, () => {
+      const newData = { ...localData } as any;
+      if (Array.isArray(newData[category])) {
+        newData[category] = [];
+      } else if (typeof newData[category] === 'object' && newData[category] !== null) {
+        const blankObj: any = {};
+        Object.keys(newData[category]).forEach(k => {
+          blankObj[k] = typeof newData[category][k] === 'number' ? 0 : '';
+        });
+        newData[category] = blankObj;
+      }
+      setLocalData(newData);
+      updateData(newData).catch(() => {});
+    });
   };
 
   const handleResetCurrentTab = (tabId: string) => {
-    const cats = tabCategoryMap[tabId];
-    if (!cats) return;
-    const newData = { ...localData } as any;
-    cats.forEach(c => {
-      newData[c] = JSON.parse(JSON.stringify((defaultData as any)[c] || []));
+    customConfirm('Reset Tab', `Are you sure you want to reset the entire "${tabId}" tab to defaults? This will overwrite your changes.`, () => {
+      const cats = tabCategoryMap[tabId];
+      if (!cats) return;
+      const newData = { ...localData } as any;
+      cats.forEach(c => {
+        newData[c] = JSON.parse(JSON.stringify((defaultData as any)[c] || []));
+      });
+      setLocalData(newData);
+      updateData(newData).catch(() => {});
     });
-    setLocalData(newData);
-    updateData(newData).catch(() => {});
   };
 
   const handleClearCurrentTab = (tabId: string) => {
-    if (!window.confirm(`Are you sure you want to clear all data in the "${tabId}" section?`)) {
-      return;
-    }
-    const cats = tabCategoryMap[tabId];
-    if (!cats) return;
-    const newData = { ...localData } as any;
-    cats.forEach(c => {
-      if (Array.isArray(newData[c])) {
-        newData[c] = [];
-      } else if (typeof newData[c] === 'object' && newData[c] !== null) {
-        const blankObj: any = {};
-        Object.keys(newData[c]).forEach(k => {
-          blankObj[k] = typeof newData[c][k] === 'number' ? 0 : '';
-        });
-        newData[c] = blankObj;
-      }
+    customConfirm('Clear Tab', `Are you sure you want to clear all data in the "${tabId}" section?`, () => {
+      const cats = tabCategoryMap[tabId];
+      if (!cats) return;
+      const newData = { ...localData } as any;
+      cats.forEach(c => {
+        if (Array.isArray(newData[c])) {
+          newData[c] = [];
+        } else if (typeof newData[c] === 'object' && newData[c] !== null) {
+          const blankObj: any = {};
+          Object.keys(newData[c]).forEach(k => {
+            blankObj[k] = typeof newData[c][k] === 'number' ? 0 : '';
+          });
+          newData[c] = blankObj;
+        }
+      });
+      setLocalData(newData);
+      updateData(newData).catch(() => {});
     });
-    setLocalData(newData);
-    updateData(newData).catch(() => {});
   };
 
   // Generic Field Renderer
@@ -583,7 +610,7 @@ export function AdminPanel() {
       if (file) {
         // Prevent huge files (limit to ~5MB)
         if (file.size > 5 * 1024 * 1024) {
-          alert("File is too large! Please upload a file smaller than 5MB.");
+          customAlert("Message", "File is too large! Please upload a file smaller than 5MB.");
           return;
         }
         const reader = new FileReader();
@@ -714,6 +741,42 @@ export function AdminPanel() {
       </div>
     );
     
+    // Date Formatter Helper
+    const isDateField = label.toLowerCase() === 'date';
+    const dateControl = isDateField && (
+      <div className="mt-2 flex gap-2 items-center">
+        <button
+          type="button"
+          onClick={() => {
+            const d = new Date();
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            onChange(`${d.getDate()}-${months[d.getMonth()]}-${d.getFullYear()}`);
+          }}
+          className="px-2 py-0.5 rounded bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 hover:border-orange-500/40 text-[9.5px] font-mono text-zinc-400 hover:text-orange-400 transition-colors"
+        >
+          📅 Set Today
+        </button>
+        <label className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 hover:border-orange-500/40 focus-within:border-orange-500/40 transition-colors cursor-pointer">
+          <span className="text-[9.5px] font-mono text-zinc-500">Pick Date:</span>
+          <input 
+            type="date" 
+            className="bg-transparent text-[10px] text-zinc-300 font-mono outline-none cursor-pointer [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:invert-[0.8] [&::-webkit-calendar-picker-indicator]:opacity-70 hover:[&::-webkit-calendar-picker-indicator]:opacity-100" 
+            onClick={(e) => {
+              try { e.currentTarget.showPicker(); } catch (err) {}
+            }}
+            onChange={(e) => {
+              const v = e.target.value; 
+              if (v) {
+                const [y, m, d] = v.split('-');
+                const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                onChange(`${parseInt(d, 10)}-${months[parseInt(m, 10) - 1]}-${y}`);
+              }
+            }}
+          />
+        </label>
+      </div>
+    );
+    
     const ratingPresets = (label === 'rating' || label === 'exp') 
       ? ["Critical", "High", "Medium", "Mastered", "Comfortable", "Better", "Adjust", "Am Strong", "Am Good"] 
       : (label === 'sev' || label === 'severity')
@@ -833,6 +896,7 @@ export function AdminPanel() {
           {ratingControl}
           {colorSchemeControl}
           {sideControl}
+          {dateControl}
         </div>
       );
     }
@@ -894,6 +958,11 @@ export function AdminPanel() {
       return Object.values(item).some(val => String(val).toLowerCase().includes(term));
     });
 
+    const ITEMS_PER_PAGE = 10;
+    const currentPage = arrayPages[category] || 1;
+    const totalPages = Math.ceil(filteredItems.length / ITEMS_PER_PAGE) || 1;
+    const paginatedItems = filteredItems.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE);
+
     return (
       <div className="mb-6">
         <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between mb-4 pb-2 border-b border-zinc-800">
@@ -919,11 +988,7 @@ export function AdminPanel() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                if (items.length === 0 || window.confirm(`Clear all items in ${title || category}?`)) {
-                  handleClearCategory(category);
-                }
-              }}
+              onClick={() => handleClearCategory(category)}
               className="text-zinc-400 hover:text-red-400 text-[10.5px] font-mono py-1.5 px-2.5 border border-zinc-800 hover:border-red-500/40 rounded bg-zinc-950 hover:bg-red-500/10 transition-all flex items-center gap-1 cursor-pointer"
               title={`Empty out ${title || category}`}
             >
@@ -942,7 +1007,7 @@ export function AdminPanel() {
         </div>
 
         <div className="space-y-4">
-          {filteredItems.map((item: any, _filteredIndex: number) => {
+          {paginatedItems.map((item: any, _filteredIndex: number) => {
             const i = items.indexOf(item);
             return (
             <div key={i} className="p-5 border border-zinc-800 bg-zinc-900/50 relative group rounded-lg shadow-sm">
@@ -1052,6 +1117,43 @@ export function AdminPanel() {
           );
         })}
         </div>
+        
+        {totalPages > 1 && (
+          <div className="mt-4 flex items-center justify-center gap-2 font-mono text-xs">
+            <button 
+              type="button"
+              onClick={() => setArrayPages(prev => ({ ...prev, [category]: Math.max(1, currentPage - 1) }))}
+              disabled={currentPage === 1}
+              className="px-3 py-1.5 border border-zinc-800 rounded hover:border-orange-500/50 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-400 hover:text-orange-400 transition-colors bg-zinc-950"
+            >
+              PREV
+            </button>
+            <div className="flex items-center gap-1">
+              {[...Array(totalPages)].map((_, p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setArrayPages(prev => ({ ...prev, [category]: p + 1 }))}
+                  className={`w-8 h-8 flex items-center justify-center border rounded transition-colors ${
+                    currentPage === p + 1 
+                      ? 'border-orange-500/50 text-orange-400 bg-orange-500/10' 
+                      : 'border-zinc-800 text-zinc-500 hover:border-orange-500/30 hover:text-zinc-300 bg-zinc-950'
+                  }`}
+                >
+                  {p + 1}
+                </button>
+              ))}
+            </div>
+            <button 
+              type="button"
+              onClick={() => setArrayPages(prev => ({ ...prev, [category]: Math.min(totalPages, currentPage + 1) }))}
+              disabled={currentPage === totalPages}
+              className="px-3 py-1.5 border border-zinc-800 rounded hover:border-orange-500/50 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-400 hover:text-orange-400 transition-colors bg-zinc-950"
+            >
+              NEXT
+            </button>
+          </div>
+        )}
       </div>
     );
   };
@@ -1198,7 +1300,7 @@ export function AdminPanel() {
         return (
           <>
             {renderTabHeader('projects', 'Security Projects & Repositories', 'Manage your open-source tools, extensions, and research code.')}
-            {renderArrayEditor('projects', { name: '', tag: '', req: '', res: '' }, 'Projects & Repositories')}
+            {renderArrayEditor('projects', { name: '', tag: '', req: '', res: '', projectUrl: '' }, 'Projects & Repositories')}
           </>
         );
       case 'experience':
@@ -1605,6 +1707,81 @@ export function AdminPanel() {
           </button>
         </div>
       </div>
+
+      {/* Universal Alert Dialog */}
+      {alertDialog.isOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="w-full max-w-sm bg-zinc-900 border border-orange-500/40 rounded-xl p-6 shadow-2xl relative"
+          >
+            <div className="flex items-center gap-3 text-orange-400 mb-4">
+              <div className="p-2.5 rounded-lg bg-orange-500/10 border border-orange-500/30">
+                <AlertTriangle size={22} />
+              </div>
+              <h3 className="font-mono text-sm font-bold uppercase tracking-wider text-zinc-100">
+                {alertDialog.title}
+              </h3>
+            </div>
+            <p className="text-sm font-sans text-zinc-300 leading-relaxed mb-6">
+              {alertDialog.message}
+            </p>
+            <div className="flex justify-end">
+              <button
+                onClick={() => setAlertDialog(prev => ({ ...prev, isOpen: false }))}
+                className="px-5 py-2.5 rounded bg-orange-500 hover:bg-orange-400 text-zinc-950 font-mono text-[11px] font-bold uppercase tracking-wider transition-colors shadow-lg"
+              >
+                Okay
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Universal Confirm Dialog */}
+      {confirmDialog.isOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className={`w-full max-w-sm bg-zinc-900 border rounded-xl p-6 shadow-2xl relative ${confirmDialog.isDestructive ? 'border-red-500/40' : 'border-orange-500/40'}`}
+          >
+            <div className={`flex items-center gap-3 mb-4 ${confirmDialog.isDestructive ? 'text-red-400' : 'text-orange-400'}`}>
+              <div className={`p-2.5 rounded-lg border ${confirmDialog.isDestructive ? 'bg-red-500/10 border-red-500/30' : 'bg-orange-500/10 border-orange-500/30'}`}>
+                <AlertTriangle size={22} />
+              </div>
+              <h3 className="font-mono text-sm font-bold uppercase tracking-wider text-zinc-100">
+                {confirmDialog.title}
+              </h3>
+            </div>
+            <p className="text-sm font-sans text-zinc-300 leading-relaxed mb-6">
+              {confirmDialog.message}
+            </p>
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={() => setConfirmDialog(prev => ({ ...prev, isOpen: false }))}
+                className="px-5 py-2.5 rounded border border-zinc-700 hover:border-zinc-500 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 font-mono text-[11px] font-bold uppercase tracking-wider transition-colors shadow-sm"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  setConfirmDialog(prev => ({ ...prev, isOpen: false }));
+                  confirmDialog.onConfirm();
+                }}
+                className={`px-5 py-2.5 rounded font-mono text-[11px] font-bold uppercase tracking-wider transition-colors shadow-lg ${
+                  confirmDialog.isDestructive 
+                    ? 'bg-red-500 hover:bg-red-400 text-white' 
+                    : 'bg-orange-500 hover:bg-orange-400 text-zinc-950'
+                }`}
+              >
+                {confirmDialog.confirmText || 'Confirm'}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
 
       {/* Confirmation Modal for Reset All Data */}
       {showResetModal && (

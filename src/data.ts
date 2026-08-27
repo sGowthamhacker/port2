@@ -4,6 +4,7 @@ export interface Project {
   tag: string;
   req: string;
   res: string;
+  projectUrl?: string;
 }
 
 export const projects: Project[] = [

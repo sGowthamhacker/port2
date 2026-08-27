@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { useHistoryModal } from '../hooks/useHistoryModal';
 import ReactMarkdown from 'react-markdown';
 import { 
   BookOpen, 
@@ -418,7 +419,8 @@ export function Blog() {
   const posts = data?.posts || [];
   const dashboardInfo = data?.dashboardInfo || {} as any;
   const [selectedPostIndex, setSelectedPostIndex] = useState<number | null>(null);
-  const [installedPosts, setInstalledPosts] = useState<Set<number>>(() => {
+  useHistoryModal({ isOpen: selectedPostIndex !== null, setIsOpen: (open) => !open && setSelectedPostIndex(null), modalName: "blogPost" });
+  const [installedPosts, setInstalledPosts] = useState<Set<string>>(() => {
     try {
       const saved = localStorage.getItem('installed_bapps');
       return saved ? new Set(JSON.parse(saved)) : new Set();
@@ -452,16 +454,16 @@ export function Blog() {
     }
   }, [selectedPostIndex]);
 
-  const [installingIndex, setInstallingIndex] = useState<number | null>(null);
+  const [installingId, setInstallingId] = useState<string | null>(null);
 
-  const toggleInstall = (index: number, e?: React.MouseEvent) => {
+  const toggleInstall = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     
     // If it's already installed, let's remove it instantly
-    if (installedPosts.has(index)) {
+    if (installedPosts.has(id)) {
       setInstalledPosts(prev => {
         const next = new Set(prev);
-        next.delete(index);
+        next.delete(id);
         try {
           localStorage.setItem('installed_bapps', JSON.stringify(Array.from(next)));
         } catch {}
@@ -471,17 +473,17 @@ export function Blog() {
     }
 
     // Simulate installation delay for animation
-    setInstallingIndex(index);
+    setInstallingId(id);
     setTimeout(() => {
       setInstalledPosts(prev => {
         const next = new Set(prev);
-        next.add(index);
+        next.add(id);
         try {
           localStorage.setItem('installed_bapps', JSON.stringify(Array.from(next)));
         } catch {}
         return next;
       });
-      setInstallingIndex(null);
+      setInstallingId(null);
     }, 1500); // 1.5 seconds mock installation
   };
 
@@ -516,11 +518,11 @@ export function Blog() {
   // If a post is selected, render the dedicated in-app Reader page
   if (selectedPostIndex !== null && posts[selectedPostIndex]) {
     const currentPost = posts[selectedPostIndex];
-    const isInstalled = installedPosts.has(selectedPostIndex);
+    const isInstalled = installedPosts.has(currentPost.name);
     const hasNext = selectedPostIndex < posts.length - 1;
     const hasPrev = selectedPostIndex > 0;
-    const prevInstalled = hasPrev && installedPosts.has(selectedPostIndex - 1);
-    const nextInstalled = hasNext && installedPosts.has(selectedPostIndex + 1);
+    const prevInstalled = hasPrev && installedPosts.has(posts[selectedPostIndex - 1].name);
+    const nextInstalled = hasNext && installedPosts.has(posts[selectedPostIndex + 1].name);
 
     const shareUrl = `${window.location.origin}/#blog?title=${encodeURIComponent(currentPost.name)}`;
     const shareText = `Check out this security research: ${currentPost.name}`;
@@ -609,7 +611,7 @@ export function Blog() {
         initial={{ opacity: 0, y: 15 }} 
         animate={{ opacity: 1, y: 0 }} 
         exit={{ opacity: 0, y: -15 }}
-        className="p-4 sm:p-6 md:p-8 w-full flex flex-col gap-6"
+        className="p-4 sm:p-6 md:p-8 w-full flex flex-col gap-6 no-global-scroll"
       >
         {/* Top Sticky Navigation Bar */}
         <div className="sticky top-0 z-20 border border-zinc-700 bg-zinc-950/90 backdrop-blur-md rounded-lg p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xl">
@@ -621,14 +623,6 @@ export function Blog() {
               <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform text-orange-400" />
               <span>Back to Articles Feed</span>
             </button>
-            
-            <div className="hidden md:flex items-center gap-2 font-mono text-[11px] text-zinc-500">
-              <span>Extender</span>
-              <span>/</span>
-              <span>Research Articles</span>
-              <span>/</span>
-              <span className={`${colorStyles.accentText} font-semibold truncate max-w-[260px]`}>{currentPost.name}</span>
-            </div>
           </div>
 
           <div className="flex items-center gap-2 font-mono text-[11px]">
@@ -645,17 +639,17 @@ export function Blog() {
             </div>
 
             <button
-              onClick={() => toggleInstall(selectedPostIndex)}
-              disabled={installingIndex === selectedPostIndex}
+              onClick={() => toggleInstall(currentPost.name)}
+              disabled={installingId === currentPost.name}
               className={`font-bold px-3 py-1.5 rounded border transition-all flex items-center gap-1.5 ${
-                installingIndex === selectedPostIndex
+                installingId === currentPost.name
                   ? 'bg-orange-500/10 border-orange-500/30 text-orange-400 cursor-wait'
                   : isInstalled 
                     ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400' 
                     : 'bg-zinc-900 border-zinc-700 text-zinc-200 hover:border-orange-500/50'
               }`}
             >
-              {installingIndex === selectedPostIndex ? (
+              {installingId === currentPost.name ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : isInstalled ? (
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
@@ -663,7 +657,7 @@ export function Blog() {
                 <Download className={`w-3.5 h-3.5 ${colorStyles.accentText}`} />
               )}
               <span>
-                {installingIndex === selectedPostIndex 
+                {installingId === currentPost.name 
                   ? 'Installing...' 
                   : isInstalled ? 'Installed ✓' : 'Install'}
               </span>
@@ -686,15 +680,6 @@ export function Blog() {
                 <span className="px-2.5 py-1 rounded bg-zinc-950 text-zinc-400 border border-zinc-800 flex items-center gap-1">
                   <Clock className="w-3 h-3 text-zinc-500" />
                   {currentPost.meta || 'Published Article'}
-                </span>
-                {isInstalled && (
-                  <span className="px-2.5 py-1 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                    Active In Burp Extender
-                  </span>
-                )}
-                <span className="px-2.5 py-1 rounded bg-red-500/10 text-red-400 border border-red-500/30 font-mono font-bold">
-                  CVSS 8.8 // High Impact
                 </span>
               </div>
 
@@ -788,7 +773,7 @@ export function Blog() {
 
                 <div className="pt-2">
                   <button
-                    onClick={() => toggleInstall(selectedPostIndex)}
+                    onClick={() => toggleInstall(currentPost.name)}
                     className="font-mono text-xs font-bold px-6 py-3 rounded-lg bg-orange-500 hover:bg-orange-400 text-zinc-950 border border-orange-400 transition-all inline-flex items-center gap-2 shadow-[0_0_20px_rgba(249,115,22,0.4)]"
                   >
                     <Download className="w-4 h-4" />
@@ -1011,7 +996,7 @@ export function Blog() {
       <div className="space-y-4">
         {filteredPosts.length > 0 ? (
           filteredPosts.map((post: any, i: number) => {
-            const isInstalled = installedPosts.has(post.originalIndex);
+            const isInstalled = installedPosts.has(post.name);
 
             return (
               <motion.div
@@ -1034,17 +1019,17 @@ export function Blog() {
 
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={(e) => toggleInstall(post.originalIndex, e)}
-                      disabled={installingIndex === post.originalIndex}
+                      onClick={(e) => toggleInstall(post.name, e)}
+                      disabled={installingId === post.name}
                       className={`font-bold px-3 py-1 rounded border transition-all flex items-center gap-1.5 text-[10.5px] ${
-                        installingIndex === post.originalIndex
+                        installingId === post.name
                           ? 'bg-orange-500/10 border-orange-500/30 text-orange-400 cursor-wait'
                           : isInstalled
                             ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
                             : 'bg-zinc-950 border-zinc-700 text-zinc-300 hover:border-zinc-500'
                       }`}
                     >
-                      {installingIndex === post.originalIndex ? (
+                      {installingId === post.name ? (
                         <Loader2 className="w-3 h-3 animate-spin text-orange-400" />
                       ) : isInstalled ? (
                         <Check className="w-3 h-3 text-emerald-400" />
@@ -1052,7 +1037,7 @@ export function Blog() {
                         <Download className="w-3 h-3 text-orange-400" />
                       )}
                       <span>
-                        {installingIndex === post.originalIndex 
+                        {installingId === post.name 
                           ? 'Installing...' 
                           : isInstalled ? 'Installed ✓' : 'Install'}
                       </span>
