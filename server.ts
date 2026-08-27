@@ -58,7 +58,7 @@ async function startServer() {
     } catch (e) {
       console.error("[Auto-Ping] Failed to ping Supabase", e);
     }
-  }, 12 * 60 * 60 * 1000);
+  }, 48 * 60 * 60 * 1000);
 
   // Contact form submission and direct SMTP email delivery
   app.post("/api/contact", async (req, res) => {
