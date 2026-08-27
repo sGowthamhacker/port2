@@ -15,7 +15,7 @@ export function useHistoryModal({
     if (isOpen) {
       // Only push state if we didn't just pop into it
       if (!isPushed.current) {
-        window.history.pushState({ ...window.history.state, [modalName]: true }, '');
+        window.history.pushState({ ...window.history.state, [modalName]: true }, '', window.location.hash || window.location.pathname);
         isPushed.current = true;
       }
       

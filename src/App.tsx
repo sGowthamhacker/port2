@@ -37,7 +37,7 @@ export default function App() {
   useEffect(() => {
     // If there is no hash on mount, initialize to #dashboard
     if (!window.location.hash) {
-      window.location.hash = 'dashboard';
+      window.history.replaceState(null, '', '#dashboard');
     }
 
     const handleHashChange = () => {
