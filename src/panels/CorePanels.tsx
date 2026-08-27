@@ -42,7 +42,7 @@ export const DecryptedText = ({ text, delay = 0, speed = 25, resolvedClassName =
           clearInterval(timer);
           setCharsList(text.split(''));
         }
-        iteration += 0.35; // Incremental decoding speed
+        iteration += 0.2; // Slower incremental decoding speed
       }, speed);
     }, delay);
 
