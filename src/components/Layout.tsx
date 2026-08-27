@@ -137,7 +137,7 @@ export function Toolbar({
         
         <a 
           href="#contact" 
-          onClick={() => setActiveTab('contact')}
+          onClick={(e) => { e.preventDefault(); setActiveTab('contact'); }}
           className="flex h-[26px] sm:h-8 relative items-center justify-center p-[1px] sm:p-0.5 overflow-hidden text-xs font-mono font-medium rounded-full group bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500 text-white shadow-[0_0_20px_rgba(249,115,22,0.4)] hover:shadow-[0_0_30px_rgba(249,115,22,0.7)] transition-all duration-300 transform hover:scale-105 active:scale-95"
           title="Hire Me / Get in Touch"
         >
@@ -215,7 +215,8 @@ export function Toolbar({
           <div className="border-t border-zinc-800 pt-4 mt-auto">
             <a 
               href="#contact" 
-              onClick={() => {
+              onClick={(e) => {
+                e.preventDefault();
                 setActiveTab('contact');
                 setIsMobileMenuOpen(false);
               }}

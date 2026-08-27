@@ -56,7 +56,16 @@ export default function App() {
     if (tab !== activeTab) {
       setPrevTab(activeTab);
       setActiveTab(tab);
-      window.location.hash = tab;
+      
+      // If navigating while a modal is open in history (like mobile menu),
+      // replace the modal's history entry rather than pushing on top of it.
+      // This prevents the user from having to press back multiple times.
+      if (window.history.state && Object.keys(window.history.state).length > 0) {
+        window.history.replaceState(null, '', `#${tab}`);
+      } else {
+        window.location.hash = tab;
+      }
+      
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
