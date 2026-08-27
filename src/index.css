@@ -40,6 +40,8 @@
 
 /* Fix image inversion when light mode is active */
 html.theme-light img,
+html.theme-light iframe,
+html.theme-light canvas,
 html.theme-light video {
   filter: invert(1) hue-rotate(180deg) !important;
 }
@@ -143,4 +145,11 @@ html.theme-light .text-red-400 {
 
 .group:hover .animate-marquee {
   animation-play-state: paused;
+}
+/* Force white background in both Dark and Light (inverted) modes */
+.force-white-bg {
+  background-color: #ffffff;
+}
+html.theme-light .force-white-bg {
+  background-color: #000000 !important; /* Inverts to white */
 }

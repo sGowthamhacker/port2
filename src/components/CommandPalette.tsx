@@ -100,7 +100,7 @@ export function CommandPalette({
                     }`}
                   >
                     {item.label}
-                    <span className="text-zinc-600">/{item.id}</span>
+                    <span className="text-zinc-400">/{item.id}</span>
                   </div>
                 ))
               ) : (

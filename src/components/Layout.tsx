@@ -50,11 +50,11 @@ export function Toolbar({
     if (save) localStorage.setItem('app_themeMode', mode);
     
     if (mode === 'light') {
-      document.documentElement.style.filter = 'invert(1) hue-rotate(180deg)';
+      document.documentElement.style.filter = "invert(1) hue-rotate(180deg)";
       document.documentElement.style.backgroundColor = '#09090b'; // Tailwind zinc-950 equivalent to ensure inversion works smoothly on the root
       document.documentElement.classList.add('theme-light');
     } else {
-      document.documentElement.style.filter = '';
+      document.documentElement.style.filter = "";
       document.documentElement.style.backgroundColor = '';
       document.documentElement.classList.remove('theme-light');
     }
@@ -201,7 +201,7 @@ export function Toolbar({
                         : 'text-zinc-400 hover:bg-zinc-900/50 hover:text-zinc-200 border-l-2 border-transparent'
                     }`}
                   >
-                    <span className={isActive ? 'text-orange-500' : 'text-zinc-600'}>
+                    <span className={isActive ? 'text-orange-500' : 'text-zinc-400'}>
                       [{stepNumber}]
                     </span>
                     <span>{tab.label}</span>
@@ -287,7 +287,7 @@ export function Toolbar({
                   >
                     <div className="flex items-center gap-2.5">
                       <span className={zoomLevel === item.value ? 'font-medium' : ''}>{item.label}</span>
-                      <span className={`text-[10px] ${zoomLevel === item.value ? 'text-orange-500/70' : 'text-zinc-600'}`}>{item.extra}</span>
+                      <span className={`text-[10px] ${zoomLevel === item.value ? 'text-orange-500/70' : 'text-zinc-400'}`}>{item.extra}</span>
                     </div>
                     {zoomLevel === item.value && <Check className="w-4 h-4 text-orange-400" />}
                   </button>
@@ -372,7 +372,7 @@ export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolea
         onClick={() => setInterceptOn(!interceptOn)}
         className="hidden sm:flex items-center gap-1.5 hover:text-zinc-200 transition-colors"
       >
-        <span className={interceptOn ? "text-emerald-400" : "text-zinc-600"}>●</span>
+        <span className={interceptOn ? "text-emerald-400" : "text-zinc-400"}>●</span>
         Intercept: {interceptOn ? 'ON' : 'OFF'}
       </button>
       <div className="hidden sm:flex items-center gap-1.5">Requests: <span className="text-zinc-200">{reqCount}</span></div>

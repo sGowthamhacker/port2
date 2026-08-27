@@ -244,7 +244,7 @@ export function Projects() {
               <div className="flex-1 bg-zinc-950 relative rounded-b-xl overflow-hidden">
                 <iframe 
                   src={p.projectUrl} 
-                  className="absolute inset-0 w-full h-full border-0 bg-white" 
+                  className="absolute inset-0 w-full h-full border-0 bg-zinc-900" 
                   title={`${p.name} Preview`}
                   sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
                 />
@@ -439,7 +439,7 @@ export function Certs() {
                           <div className="flex items-center gap-2 text-zinc-400">
                             <Terminal className="w-3.5 h-3.5 text-orange-400" />
                             <span className="font-bold text-zinc-300">SEQ_ID #0{i + 1}</span>
-                            <span className="text-zinc-600">|</span>
+                            <span className="text-zinc-400">|</span>
                             <span className="text-emerald-400 font-semibold">200 OK</span>
                           </div>
                           <div className="flex items-center gap-2">
@@ -1089,7 +1089,7 @@ export function Skills() {
                 </div>
 
               <div className="flex">
-                <div className="flex flex-col text-right pr-3 sm:pr-4 text-zinc-600 select-none">
+                <div className="flex flex-col text-right pr-3 sm:pr-4 text-zinc-400 select-none">
                   {[...Array(20)].map((_, i) => <div key={i}>{i+1}</div>)}
                 </div>
                 
@@ -1219,21 +1219,21 @@ export function Skills() {
         {/* Status Bar */}
         <div className="h-5 sm:h-6 bg-blue-600 text-white flex items-center justify-between px-2 sm:px-3 text-[10px] sm:text-xs font-sans">
           <div className="flex items-center gap-3 sm:gap-4">
-            <div className="flex items-center gap-1 cursor-pointer hover:bg-white/10 px-1 rounded">
+            <div className="flex items-center gap-1 cursor-pointer hover:bg-zinc-900/10 px-1 rounded">
               <svg className="w-3 h-3 sm:w-3.5 sm:h-3.5" viewBox="0 0 16 16" fill="currentColor"><path fillRule="evenodd" clipRule="evenodd" d="M10.07 14.93L15 10v-4L10.07 1.07 8.66 2.5l3.8 3.8-9.45-.02v2l9.45.01-3.8 3.8 1.41 1.43V14.93z" /></svg>
               main*
             </div>
-            <div className="flex items-center gap-1 sm:gap-2 hover:bg-white/10 px-1 rounded cursor-pointer">
+            <div className="flex items-center gap-1 sm:gap-2 hover:bg-zinc-900/10 px-1 rounded cursor-pointer">
               <span className="flex items-center"><X size={10}  className="mr-0.5 sm:mr-1" />0</span>
               <span className="flex items-center">⚠ 0</span>
             </div>
           </div>
           <div className="flex items-center gap-2 sm:gap-4 hidden sm:flex">
-            <span className="hover:bg-white/10 px-1 rounded cursor-pointer">Ln 17, Col 21</span>
-            <span className="hover:bg-white/10 px-1 rounded cursor-pointer">Spaces: 4</span>
-            <span className="hover:bg-white/10 px-1 rounded cursor-pointer">UTF-8</span>
-            <span className="hover:bg-white/10 px-1 rounded cursor-pointer">Python 3.10.12</span>
-            <span className="hover:bg-white/10 px-1 rounded cursor-pointer">Prettier</span>
+            <span className="hover:bg-zinc-900/10 px-1 rounded cursor-pointer">Ln 17, Col 21</span>
+            <span className="hover:bg-zinc-900/10 px-1 rounded cursor-pointer">Spaces: 4</span>
+            <span className="hover:bg-zinc-900/10 px-1 rounded cursor-pointer">UTF-8</span>
+            <span className="hover:bg-zinc-900/10 px-1 rounded cursor-pointer">Python 3.10.12</span>
+            <span className="hover:bg-zinc-900/10 px-1 rounded cursor-pointer">Prettier</span>
           </div>
         </div>
       </div>

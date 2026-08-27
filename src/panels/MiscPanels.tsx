@@ -156,14 +156,14 @@ export function Education() {
                <Terminal size={12} className="text-orange-400" />
                <span className="text-orange-400 font-bold">commit:</span>
                <span className="text-zinc-300 font-mono">f84a92e</span>
-               <span className="text-zinc-600">|</span>
+               <span className="text-zinc-400">|</span>
                <span className="text-emerald-400 font-semibold">main</span>
              </div>
              <div className="flex items-center gap-1.5">
                <div className="w-2 h-2 rounded-full bg-red-500 shrink-0"></div>
                <span className="truncate max-w-[120px] sm:max-w-none text-red-300 font-mono">profile.old.yaml</span>
              </div>
-             <span className="text-zinc-600">→</span>
+             <span className="text-zinc-400">→</span>
              <div className="flex items-center gap-1.5">
                <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></div>
                <span className="truncate max-w-[120px] sm:max-w-none text-emerald-300 font-mono">profile.new.yaml</span>
@@ -215,7 +215,7 @@ export function Education() {
                 </div>
                 <div className="space-y-3">
                   {educationList.length === 0 ? (
-                    <div className="text-zinc-600 font-mono text-xs p-4 text-center border border-dashed border-zinc-800 rounded">
+                    <div className="text-zinc-400 font-mono text-xs p-4 text-center border border-dashed border-zinc-800 rounded">
                       No academic qualifications listed
                     </div>
                   ) : (
@@ -265,7 +265,7 @@ export function Education() {
                     {/* LEFT SIDE - Line Number */}
                     <td className={`text-right pr-2 py-1 select-none border-r border-zinc-800 text-[10px] ${
                       line.lType === 'del' ? 'bg-[#3f191a] text-[#f47067] border-[#3f191a]' :
-                      line.lType === 'emp' ? 'bg-zinc-900/30' : 'bg-zinc-900/50 text-zinc-600'
+                      line.lType === 'emp' ? 'bg-zinc-900/30' : 'bg-zinc-900/50 text-zinc-400'
                     }`}>
                       {line.lNum || ''}
                     </td>
@@ -282,7 +282,7 @@ export function Education() {
                     {/* RIGHT SIDE - Line Number */}
                     <td className={`text-right pr-2 py-1 select-none border-r border-zinc-800 border-l border-zinc-800 text-[10px] ${
                       line.rType === 'add' ? 'bg-[#133a20] text-[#56d364] border-[#133a20]' :
-                      line.rType === 'emp' ? 'bg-zinc-900/30' : 'bg-zinc-900/50 text-zinc-600'
+                      line.rType === 'emp' ? 'bg-zinc-900/30' : 'bg-zinc-900/50 text-zinc-400'
                     }`}>
                       {line.rNum || ''}
                     </td>
@@ -331,8 +331,8 @@ export function Education() {
                   if (line.lType === 'ctx' && line.rType === 'ctx') {
                     rows.push(
                       <tr key={`${i}-ctx`} className="hover:bg-zinc-800/30">
-                        <td className="text-right pr-1.5 sm:pr-2 py-1 select-none border-r border-zinc-800 bg-zinc-900/50 text-zinc-600 text-[10px]">{line.lNum}</td>
-                        <td className="text-right pr-1.5 sm:pr-2 py-1 select-none border-r border-zinc-800 bg-zinc-900/50 text-zinc-600 text-[10px]">{line.rNum}</td>
+                        <td className="text-right pr-1.5 sm:pr-2 py-1 select-none border-r border-zinc-800 bg-zinc-900/50 text-zinc-400 text-[10px]">{line.lNum}</td>
+                        <td className="text-right pr-1.5 sm:pr-2 py-1 select-none border-r border-zinc-800 bg-zinc-900/50 text-zinc-400 text-[10px]">{line.rNum}</td>
                         <td className="pl-2 sm:pl-4 py-1 text-zinc-300 break-words whitespace-pre-wrap"><span className="inline-block w-3 sm:w-4 select-none"> </span>{renderHighlighted(line.lCode)}</td>
                       </tr>
                     );
@@ -1013,7 +1013,7 @@ export function Blog() {
                     <span className="font-bold text-zinc-200 uppercase tracking-wide">
                       {post.category || 'Security Writeup'}
                     </span>
-                    <span className="text-zinc-600">|</span>
+                    <span className="text-zinc-400">|</span>
                     <span className="text-zinc-400">{post.meta}</span>
                   </div>
 
@@ -1100,7 +1100,7 @@ export function Blog() {
                       </motion.div>
                     ) : (
                       <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-500 bg-zinc-950/60 px-3 py-1.5 rounded border border-zinc-800/80">
-                        <Lock className="w-3.5 h-3.5 text-zinc-600" />
+                        <Lock className="w-3.5 h-3.5 text-zinc-400" />
                         <span>Click <strong className="text-orange-400 font-semibold">"Install"</strong> above to unlock article</span>
                       </div>
                     )}

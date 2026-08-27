@@ -1399,7 +1399,7 @@ export function AdminPanel() {
 
             {contactsList.length === 0 ? (
               <div className="p-8 text-center border border-zinc-800/80 rounded-lg bg-zinc-950/40 text-zinc-500 font-mono text-xs">
-                <Mail className="mx-auto mb-2 text-zinc-600" size={24} />
+                <Mail className="mx-auto mb-2 text-zinc-400" size={24} />
                 No contact inquiries found in the database yet. When visitors fill out the Contact panel, their submissions appear here in real-time.
               </div>
             ) : (

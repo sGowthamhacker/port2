@@ -5,6 +5,7 @@ import { Folder, FolderOpen, ChevronDown, Linkedin, Github, Twitter, Instagram, 
 import { useData } from '../context/DataContext';
 import { supabase } from '../supabase';
 import { Signature } from '../components/Signature';
+import { DocumentViewer } from '../components/DocumentViewer';
 import { useHistoryModal } from '../hooks/useHistoryModal';
 
 export const Eyebrow = ({ children }: { children: React.ReactNode }) => (
@@ -125,6 +126,10 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
   const { data } = useData();
   const dashboardInfo = data?.dashboardInfo || {} as any;
   const dashboardStats = data?.dashboardStats || [];
+  
+  const [viewResumeModalOpen, setViewResumeModalOpen] = useState(false);
+  useHistoryModal({ isOpen: viewResumeModalOpen, setIsOpen: setViewResumeModalOpen, modalName: "resumeView" });
+
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full">
       <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 mt-2 w-full items-start">
@@ -200,11 +205,32 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
             <span className="text-[#38bdf8] font-semibold">Experience:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.experience}</span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Location:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.location}</span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Availability:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.availability}</span>{'\n'}
-            <span className="text-[#38bdf8] font-semibold">Resume:</span> <span className="text-zinc-100 font-medium break-all">
+            <span className="text-[#38bdf8] font-semibold">Resume:</span> <span className="text-zinc-100 font-medium break-all relative group/resume inline-flex items-center gap-2">
               {dashboardInfo.resume?.startsWith('data:') || dashboardInfo.resume?.startsWith('http') ? (
-                <a href={dashboardInfo.resume} download="Gowtham_Resume" className="text-orange-400 hover:text-orange-300 underline decoration-orange-500/30 underline-offset-2 transition-colors inline-block break-all">
-                  [Download File]
-                </a>
+                <>
+                  <a href={dashboardInfo.resume} download="Gowtham_Resume" className="text-orange-400 hover:text-orange-300 underline decoration-orange-500/30 underline-offset-2 transition-colors inline-block break-all">
+                    [Download]
+                  </a>
+                  <button 
+                    onClick={() => setViewResumeModalOpen(true)}
+                    className="text-emerald-400 hover:text-emerald-300 underline decoration-emerald-500/30 underline-offset-2 transition-colors inline-block"
+                  >
+                    [View File]
+                  </button>
+
+                  {/* Desktop Hover Popup */}
+                  <div className="absolute left-1/2 bottom-full mb-2 -translate-x-1/2 sm:left-full sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:ml-4 sm:translate-x-0 hidden md:group-hover/resume:block z-50 transition-opacity duration-300 animate-in fade-in zoom-in-95 pointer-events-none">
+                    <div className="w-[300px] h-[400px] lg:w-[450px] lg:h-[550px] bg-zinc-950 border border-emerald-500/30 rounded-lg shadow-[0_0_30px_rgba(16,185,129,0.15)] overflow-hidden flex flex-col">
+                      <div className="bg-zinc-900/80 px-3 py-2 border-b border-zinc-800 flex justify-between items-center text-xs text-zinc-400 font-mono backdrop-blur-sm">
+                        <span>Resume Preview</span>
+                        <span className="text-emerald-400 font-bold">Gowtham_Resume</span>
+                      </div>
+                      <div className="flex-1 w-full bg-zinc-900/50 p-1">
+                        <DocumentViewer url={dashboardInfo.resume || ''} />
+                      </div>
+                    </div>
+                  </div>
+                </>
               ) : (
                 dashboardInfo.resume
               )}
@@ -275,6 +301,58 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
           </div>
         </div>
       </div>
+
+      <AnimatePresence>
+        {viewResumeModalOpen && (
+          <motion.div 
+            initial={{ opacity: 0 }} 
+            animate={{ opacity: 1 }} 
+            exit={{ opacity: 0 }} 
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 md:p-12 bg-black/80 backdrop-blur-sm"
+          >
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95, y: 20 }} 
+              animate={{ opacity: 1, scale: 1, y: 0 }} 
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="w-full max-w-5xl h-full max-h-[90vh] bg-zinc-950 border border-emerald-500/30 rounded-xl shadow-[0_0_50px_rgba(16,185,129,0.15)] flex flex-col overflow-hidden relative"
+            >
+              <div className="flex justify-between items-center px-4 py-3 border-b border-zinc-800 bg-zinc-900/50">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20 text-emerald-400 font-mono text-sm">
+                    R
+                  </div>
+                  <div>
+                    <h3 className="font-mono text-sm text-zinc-200 font-bold">Gowtham_Resume</h3>
+                    <p className="font-mono text-[10px] text-zinc-500">Document Preview</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <a 
+                    href={dashboardInfo.resume} 
+                    download="Gowtham_Resume" 
+                    className="px-3 py-1.5 bg-orange-500 hover:bg-orange-400 text-zinc-950 font-mono text-xs font-bold rounded transition-colors"
+                  >
+                    Download
+                  </a>
+                  <button 
+                    onClick={() => setViewResumeModalOpen(false)}
+                    className="p-2 text-zinc-400 hover:text-white transition-colors"
+                  >
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 w-full bg-zinc-900/50 p-2 sm:p-4 overflow-hidden">
+                {dashboardInfo.resume?.startsWith('data:image') || dashboardInfo.resume?.match(/\.(jpg|jpeg|png|gif|webp)$/i) ? (
+                  <img src={dashboardInfo.resume} alt="Resume" className="w-full h-full object-contain force-white-bg rounded" />
+                ) : (
+                  <DocumentViewer url={dashboardInfo.resume || ''} />
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
@@ -445,7 +523,7 @@ export function About() {
                </button>
                <button
                  onClick={() => { if (sendState === 'sent') setInspectorTab('response'); }}
-                 className={`px-4 py-2 text-[11.5px] font-mono tracking-wide border-b-2 transition-colors ${inspectorTab === 'response' ? 'text-orange-400 border-orange-500 bg-zinc-800/80' : sendState === 'sent' ? 'text-zinc-400 border-transparent hover:text-zinc-200' : 'text-zinc-600 border-transparent cursor-not-allowed'}`}
+                 className={`px-4 py-2 text-[11.5px] font-mono tracking-wide border-b-2 transition-colors ${inspectorTab === 'response' ? 'text-orange-400 border-orange-500 bg-zinc-800/80' : sendState === 'sent' ? 'text-zinc-400 border-transparent hover:text-zinc-200' : 'text-zinc-400 border-transparent cursor-not-allowed'}`}
                >
                  Response
                </button>
@@ -505,7 +583,7 @@ export function About() {
                    <span className="text-zinc-500 italic">Click Send to fetch response.</span>
                  )
                ) : (
-                 <span className="text-zinc-600">No endpoint selected</span>
+                 <span className="text-zinc-400">No endpoint selected</span>
                )}
              </div>
            </div>
@@ -630,7 +708,7 @@ export function Findings() {
             </div>
           )}
           
-          <div className="mt-20 pt-8 border-t border-zinc-900 font-mono text-[10px] text-zinc-600 text-center uppercase tracking-widest">
+          <div className="mt-20 pt-8 border-t border-zinc-900 font-mono text-[10px] text-zinc-400 text-center uppercase tracking-widest">
             EOF (End of File)
           </div>
         </div>
@@ -654,7 +732,7 @@ export function Findings() {
             </span>
             <span className="text-zinc-300">
               <span className="text-orange-500 font-bold mr-2">&gt;</span>
-              These are some of <strong className="text-orange-500"><DecryptedText text="my favorite findings" delay={200} speed={25} resolvedClassName="text-orange-500" scrambledClassName="text-zinc-600 font-mono font-bold animate-pulse" /></strong> out of the <strong className="text-orange-400 bg-orange-500/10 px-1.5 py-0.5 rounded border border-orange-500/20">100+</strong> I have found.
+              These are some of <strong className="text-orange-500"><DecryptedText text="my favorite findings" delay={200} speed={25} resolvedClassName="text-orange-500" scrambledClassName="text-zinc-400 font-mono font-bold animate-pulse" /></strong> out of the <strong className="text-orange-400 bg-orange-500/10 px-1.5 py-0.5 rounded border border-orange-500/20">100+</strong> I have found.
             </span>
           </div>
         </div>
@@ -700,7 +778,7 @@ export function Findings() {
                   <tr 
                     className="hover:bg-zinc-900/50 transition-colors group"
                   >
-                    <td className="px-4 py-4 border-r border-zinc-800 text-zinc-600 text-center group-hover:text-orange-500 transition-colors">
+                    <td className="px-4 py-4 border-r border-zinc-800 text-zinc-400 text-center group-hover:text-orange-500 transition-colors">
                       {(actualIndex + 1).toString().padStart(2, '0')}
                     </td>
                     <td className="px-4 py-4 border-r border-zinc-800 text-zinc-500">
@@ -759,7 +837,7 @@ export function Findings() {
             })}
             {filteredFindings.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-12 text-center text-zinc-600 uppercase tracking-widest text-[10px]">
+                <td colSpan={8} className="px-4 py-12 text-center text-zinc-400 uppercase tracking-widest text-[10px]">
                   ERROR: NO_RECORDS_FOUND
                 </td>
               </tr>
@@ -790,19 +868,19 @@ export function Findings() {
                 
                 <div className="grid grid-cols-2 gap-y-2 gap-x-4 font-mono text-[11px]">
                   <div className="flex flex-col gap-1">
-                    <span className="text-zinc-600 uppercase tracking-widest text-[9px]">Target</span>
+                    <span className="text-zinc-400 uppercase tracking-widest text-[9px]">Target</span>
                     <span className="text-zinc-400 truncate">{org}</span>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <span className="text-zinc-600 uppercase tracking-widest text-[9px]">Date</span>
+                    <span className="text-zinc-400 uppercase tracking-widest text-[9px]">Date</span>
                     <span className="text-zinc-400">{date}</span>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <span className="text-zinc-600 uppercase tracking-widest text-[9px]">CVSS</span>
+                    <span className="text-zinc-400 uppercase tracking-widest text-[9px]">CVSS</span>
                     <span className="text-zinc-400">{cvss}</span>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <span className="text-zinc-600 uppercase tracking-widest text-[9px]">Reward</span>
+                    <span className="text-zinc-400 uppercase tracking-widest text-[9px]">Reward</span>
                     <span className="text-orange-500 font-bold">{reward}</span>
                   </div>
                 </div>
@@ -827,7 +905,7 @@ export function Findings() {
           );
         })}
         {filteredFindings.length === 0 && (
-          <div className="p-12 border border-zinc-800 bg-[#050505] rounded-lg text-center text-zinc-600 uppercase tracking-widest text-[10px] font-mono">
+          <div className="p-12 border border-zinc-800 bg-[#050505] rounded-lg text-center text-zinc-400 uppercase tracking-widest text-[10px] font-mono">
             ERROR: NO_RECORDS_FOUND
           </div>
         )}
@@ -868,7 +946,7 @@ export function Findings() {
           </div>
         )}
         
-        <div className="w-full pt-4 border-t border-zinc-900 font-mono text-[10px] text-zinc-600 uppercase tracking-widest flex items-center justify-between">
+        <div className="w-full pt-4 border-t border-zinc-900 font-mono text-[10px] text-zinc-400 uppercase tracking-widest flex items-center justify-between">
            <span>EOF (End of File)</span>
            <span>Total Findings: {filteredFindings.length}</span>
         </div>
