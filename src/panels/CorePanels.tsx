@@ -14,7 +14,7 @@ export const Eyebrow = ({ children }: { children: React.ReactNode }) => (
 );
 
 // High-level creative deciphering terminal text animation component
-export const DecryptedText = ({ text, delay = 0, speed = 25, resolvedClassName = "text-zinc-100", scrambledClassName = "text-orange-500/80 font-mono font-bold animate-pulse" }: { text: string; delay?: number; speed?: number; resolvedClassName?: string; scrambledClassName?: string }) => {
+export const DecryptedText = ({ text, delay = 0, speed = 25, increment = 0.35, resolvedClassName = "text-zinc-100", scrambledClassName = "text-orange-500/80 font-mono font-bold animate-pulse" }: { text: string; delay?: number; speed?: number; increment?: number; resolvedClassName?: string; scrambledClassName?: string }) => {
   const [charsList, setCharsList] = useState<string[]>(text.split(''));
   const [progress, setProgress] = useState(0);
   
@@ -42,7 +42,7 @@ export const DecryptedText = ({ text, delay = 0, speed = 25, resolvedClassName =
           clearInterval(timer);
           setCharsList(text.split(''));
         }
-        iteration += 0.2; // Slower incremental decoding speed
+        iteration += increment; // Slower incremental decoding speed
       }, speed);
     }, delay);
 
@@ -142,7 +142,7 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
             )}
             <div className="flex flex-col items-start">
               <h1 className="font-sans text-3xl sm:text-4xl md:text-5xl font-bold leading-tight mb-2 text-zinc-100 break-words text-left">
-                <DecryptedText text={dashboardInfo.name || "Gowtham S"} delay={100} speed={20} />
+                <DecryptedText text={dashboardInfo.name || "Gowtham S"} delay={100} speed={30} increment={0.2} />
               </h1>
               {dashboardInfo.role && (
                 <div className="font-mono text-[13px] sm:text-sm text-orange-400 break-words">
