@@ -360,10 +360,41 @@ export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolea
 
     const incrementVisit = async () => {
       try {
-        const res = await fetch('/api/visit', { method: 'POST' });
-        if (res.ok) {
-          const data = await res.json();
-          setVisitCount(data.visits);
+        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+        const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+        
+        if (!supabaseUrl || !supabaseKey || supabaseUrl.includes('placeholder')) {
+           setVisitCount(1000);
+           return;
+        }
+
+        // Fetch current visits
+        const response = await fetch(`${supabaseUrl}/rest/v1/portfolio?id=eq.999&select=content`, {
+          headers: { "apikey": supabaseKey, "Authorization": `Bearer ${supabaseKey}` }
+        });
+        
+        let visits = 1000;
+        if (response.ok) {
+          const data = await response.json();
+          if (data && data.length > 0 && data[0].content && typeof data[0].content.visits === 'number') {
+            visits = data[0].content.visits + 1;
+          } else {
+            visits = 1001;
+          }
+
+          // Update the count in the database
+          await fetch(`${supabaseUrl}/rest/v1/portfolio?id=eq.999`, {
+            method: 'PATCH',
+            headers: { 
+              "apikey": supabaseKey, 
+              "Authorization": `Bearer ${supabaseKey}`,
+              "Content-Type": "application/json",
+              "Prefer": "return=minimal"
+            },
+            body: JSON.stringify({ content: { visits } })
+          });
+          
+          setVisitCount(visits);
         } else {
           setVisitCount(1000);
         }
