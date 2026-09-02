@@ -60,6 +60,71 @@ async function startServer() {
     }
   }, 48 * 60 * 60 * 1000);
 
+  // Web Visit Counter
+  app.post("/api/visit", async (req, res) => {
+    try {
+      const supabaseUrl = process.env.VITE_SUPABASE_URL;
+      const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+      if (!supabaseUrl || !supabaseKey) {
+        return res.status(500).json({ visits: 1000 });
+      }
+
+      // Fetch current visits
+      const response = await fetch(`${supabaseUrl}/rest/v1/portfolio?id=eq.999&select=content`, {
+        headers: { "apikey": supabaseKey, "Authorization": `Bearer ${supabaseKey}` }
+      });
+      
+      let visits = 1000;
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.length > 0 && data[0].content && typeof data[0].content.visits === 'number') {
+          visits = data[0].content.visits + 1;
+        } else {
+          visits = 1001; // First visit since it was 1000
+        }
+
+        // Update the count in the database
+        await fetch(`${supabaseUrl}/rest/v1/portfolio?id=eq.999`, {
+          method: 'PATCH',
+          headers: { 
+            "apikey": supabaseKey, 
+            "Authorization": `Bearer ${supabaseKey}`,
+            "Content-Type": "application/json",
+            "Prefer": "return=minimal"
+          },
+          body: JSON.stringify({ content: { visits } })
+        });
+      }
+
+      res.json({ visits });
+    } catch (error) {
+      console.error("Visit Counter Error:", error);
+      res.status(500).json({ visits: 1000 });
+    }
+  });
+
+  app.get("/api/visit", async (req, res) => {
+    try {
+      const supabaseUrl = process.env.VITE_SUPABASE_URL;
+      const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
+      if (!supabaseUrl || !supabaseKey) {
+        return res.json({ visits: 1000 });
+      }
+      const response = await fetch(`${supabaseUrl}/rest/v1/portfolio?id=eq.999&select=content`, {
+        headers: { "apikey": supabaseKey, "Authorization": `Bearer ${supabaseKey}` }
+      });
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.length > 0 && data[0].content && typeof data[0].content.visits === 'number') {
+          return res.json({ visits: data[0].content.visits });
+        }
+      }
+      res.json({ visits: 1000 });
+    } catch (error) {
+      res.json({ visits: 1000 });
+    }
+  });
+
   // Contact form submission and direct SMTP email delivery
   app.post("/api/contact", async (req, res) => {
     try {

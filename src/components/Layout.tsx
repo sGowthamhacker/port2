@@ -349,7 +349,7 @@ export function Sidebar({ activeTab, setActiveTab }: { activeTab: TabId, setActi
 }
 
 export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolean, setInterceptOn: (val: boolean) => void }) {
-  const [reqCount, setReqCount] = useState(6);
+  const [visitCount, setVisitCount] = useState<number | string>('...');
   const [lastReq, setLastReq] = useState('—');
   const [hostname, setHostname] = useState('localhost');
   
@@ -357,11 +357,27 @@ export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolea
     if (typeof window !== 'undefined') {
       setHostname(window.location.hostname);
     }
+
+    const incrementVisit = async () => {
+      try {
+        const res = await fetch('/api/visit', { method: 'POST' });
+        if (res.ok) {
+          const data = await res.json();
+          setVisitCount(data.visits);
+        } else {
+          setVisitCount(1000);
+        }
+      } catch (e) {
+        setVisitCount(1000);
+      }
+    };
+    
+    incrementVisit();
+
     const paths = ["/target/about","/proxy/findings","/repeater/projects","/sequencer/certifications","/decoder/tech-stack","/comparer/education","/extensions/blog"];
     const interval = setInterval(() => {
       const p = paths[Math.floor(Math.random()*paths.length)];
       setLastReq(`GET ${p} · 200`);
-      setReqCount(c => c + 1);
     }, 4200);
     return () => clearInterval(interval);
   }, []);
@@ -375,7 +391,7 @@ export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolea
         <span className={interceptOn ? "text-emerald-400" : "text-zinc-400"}>●</span>
         Intercept: {interceptOn ? 'ON' : 'OFF'}
       </button>
-      <div className="hidden sm:flex items-center gap-1.5">Requests: <span className="text-zinc-200">{reqCount}</span></div>
+      <div className="flex items-center gap-1.5">Visits: <span className="text-zinc-200">{visitCount}</span></div>
       <div className="hidden sm:flex items-center gap-1.5">Last: <span className="text-zinc-200">{lastReq}</span></div>
       <div className="flex items-center gap-1.5">
         <span className="hidden sm:inline">Scope:</span> <a href={`https://${hostname}`} target="_blank" rel="noreferrer" className="hover:text-zinc-200 transition-colors underline decoration-zinc-700 underline-offset-2 hover:decoration-zinc-400">{hostname}</a>
