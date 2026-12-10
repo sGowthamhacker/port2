@@ -1009,7 +1009,7 @@ export function Skills() {
   };
 
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-0 sm:p-2 w-full flex flex-col h-[calc(100dvh-176px)] sm:h-[calc(100vh-156px)] min-h-[420px]">
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-0 sm:p-2 w-full flex flex-col h-[calc(100dvh-94px)] sm:h-[calc(100vh-84px)] min-h-[460px]">
       <div className="flex flex-col w-full h-full border border-zinc-800 rounded-lg overflow-hidden bg-[#1e1e1e] font-sans shadow-2xl">
         
         {/* VS Code Header */}
@@ -1146,14 +1146,14 @@ export function Skills() {
                       <button className="text-zinc-200 border-b border-blue-500">Terminal</button>
                     </div>
                     <div className="flex gap-2 text-zinc-400 items-center">
-                      <div className="flex items-center bg-[#252526] px-2 py-0.5 rounded border border-zinc-700/50 mr-2">
-                        <Search size={10} className="text-zinc-500 mr-1.5" />
+                      <div className="flex items-center bg-[#252526] px-2 py-1 rounded border border-zinc-700/50 mr-2">
+                        <Search size={10} className="text-zinc-500 mr-1.5 shrink-0" />
                         <input
                           type="text"
                           placeholder="Filter output..."
                           value={filterText}
                           onChange={(e) => setFilterText(e.target.value)}
-                          className="bg-transparent border-none outline-none text-[10px] text-zinc-300 w-24 sm:w-32 placeholder-zinc-600"
+                          className="bg-transparent border-none outline-none text-[10px] leading-tight text-zinc-300 w-24 sm:w-32 placeholder-zinc-500"
                         />
                         {filterText && <X size={10} className="text-zinc-500 hover:text-zinc-300 cursor-pointer ml-1" onClick={() => setFilterText('')} />}
                       </div>

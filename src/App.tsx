@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { TabId } from './types';
 import { Toolbar, StatusBar } from './components/Layout';
 import { CommandPalette } from './components/CommandPalette';
@@ -90,6 +90,46 @@ export default function App() {
   useHistoryModal({ isOpen: isMobileMenuOpen, setIsOpen: setIsMobileMenuOpen, modalName: "mobileMenu" });
   useHistoryModal({ isOpen: isCmdkOpen, setIsOpen: setIsCmdkOpen, modalName: "cmdk" });
   const [scrollProgress, setScrollProgress] = useState<{ intent: 'next' | 'prev' | null, percent: number }>({ intent: null, percent: 0 });
+  const [showBottomScroller, setShowBottomScroller] = useState(true);
+  const showBottomScrollerRef = useRef(showBottomScroller);
+  showBottomScrollerRef.current = showBottomScroller;
+  const bottomScrollerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastWindowScrollY = useRef(0);
+
+  const scheduleBottomScrollerHide = useCallback((durationMs = 3000) => {
+    if (bottomScrollerTimer.current) {
+      clearTimeout(bottomScrollerTimer.current);
+    }
+    if (!showBottomScrollerRef.current) {
+      setShowBottomScroller(true);
+    }
+    bottomScrollerTimer.current = setTimeout(() => {
+      setShowBottomScroller(false);
+    }, durationMs);
+  }, []);
+
+  useEffect(() => {
+    lastWindowScrollY.current = window.scrollY || 0;
+    scheduleBottomScrollerHide(3000);
+    return () => {
+      if (bottomScrollerTimer.current) {
+        clearTimeout(bottomScrollerTimer.current);
+      }
+    };
+  }, [activeTab, scheduleBottomScrollerHide]);
+
+  useEffect(() => {
+    const handleWindowScroll = () => {
+      if (activeTab === 'admin') return;
+      const scrollingEl = document.scrollingElement || document.documentElement;
+      const scrollTop = Math.max(window.scrollY || 0, scrollingEl?.scrollTop || 0);
+      if (Math.abs(scrollTop - lastWindowScrollY.current) < 6) return;
+      lastWindowScrollY.current = scrollTop;
+      scheduleBottomScrollerHide(3000);
+    };
+    window.addEventListener('scroll', handleWindowScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleWindowScroll);
+  }, [activeTab, scheduleBottomScrollerHide]);
 
   // Scroll-to-navigate feature (persistent refs prevent listener teardown mid-gesture)
   const activeTabRef = useRef<TabId>(activeTab);
@@ -595,7 +635,7 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-200 font-body flex flex-col pb-[54px] sm:pb-[38px] perspective-1000 overflow-x-clip">
+    <div className="min-h-screen bg-zinc-950 text-zinc-200 font-body flex flex-col pb-[42px] sm:pb-[30px] perspective-1000 overflow-x-clip">
       <Toolbar 
         activeTab={activeTab} 
         setActiveTab={handleTabChange} 
@@ -604,7 +644,7 @@ export default function App() {
         setIsMobileMenuOpen={setIsMobileMenuOpen}
       />
       
-      <main className="group/main flex-1 w-full overflow-x-clip relative min-h-[calc(100dvh-106px)] sm:min-h-[calc(100vh-90px)] flex flex-col">
+      <main className="group/main flex-1 w-full overflow-x-clip relative min-h-[calc(100dvh-94px)] sm:min-h-[calc(100vh-82px)] flex flex-col">
         <div className="flex-1 w-full">
           <AnimatePresence mode="wait" onExitComplete={() => window.scrollTo({ top: 0, behavior: 'auto' })}>
             <motion.div
@@ -621,57 +661,73 @@ export default function App() {
           </AnimatePresence>
         </div>
 
-        {/* In-flow responsive bottom scroller navigation (never overlaps page content or StatusBar) */}
-        {activeTab !== 'admin' && (
-          <nav
-            aria-label="Page scroller navigation"
-            className="group-has-[.no-global-scroll]/main:hidden w-full px-4 sm:px-6 md:px-10 pt-2 pb-4 mt-auto"
-          >
-            <div className="flex items-center justify-between gap-2 sm:gap-4 px-3 py-2 bg-zinc-900/70 border border-zinc-800/80 rounded-xl font-mono text-[11px]">
-              <button
-                type="button"
-                onClick={() => prevTabId && handleTabChange(prevTabId)}
-                disabled={!prevTabId}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5 shrink-0 ${
-                  prevTabId
-                    ? 'border-zinc-700 bg-zinc-950/70 text-zinc-200 hover:border-orange-500/50 hover:text-orange-400 active:scale-95 cursor-pointer'
-                    : 'border-zinc-800/50 bg-zinc-950/30 text-zinc-600 cursor-not-allowed'
-                }`}
+        {/* Fixed auto-hiding bottom scroller navigation (never shifts layout or flickers) */}
+        <AnimatePresence>
+          {activeTab !== 'admin' && showBottomScroller && !scrollProgress.intent && !isCmdkOpen && !isMobileMenuOpen && (
+            <motion.nav
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 12 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+              aria-label="Page scroller navigation"
+              className="sm:hidden group-has-[.no-global-scroll]/main:hidden fixed bottom-[50px] left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-xl z-[45]"
+            >
+              <div
+                onMouseEnter={() => {
+                  if (bottomScrollerTimer.current) clearTimeout(bottomScrollerTimer.current);
+                }}
+                onMouseLeave={() => scheduleBottomScrollerHide(3000)}
+                onTouchStart={() => {
+                  if (bottomScrollerTimer.current) clearTimeout(bottomScrollerTimer.current);
+                }}
+                onTouchEnd={() => scheduleBottomScrollerHide(3000)}
+                className="flex items-center justify-between gap-2 sm:gap-4 px-3 py-2 bg-zinc-950/90 backdrop-blur-md border border-zinc-800 rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.6)] font-mono text-[11px]"
               >
-                <span>↑</span>
-                <span>Prev</span>
-                {prevTabId && <span className="hidden sm:inline text-zinc-400">· {TAB_LABELS[prevTabId]}</span>}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => prevTabId && handleTabChange(prevTabId)}
+                  disabled={!prevTabId}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5 shrink-0 ${
+                    prevTabId
+                      ? 'border-zinc-700 bg-zinc-900/80 text-zinc-200 hover:border-orange-500/50 hover:text-orange-400 active:scale-95 cursor-pointer'
+                      : 'border-zinc-800/50 bg-zinc-900/30 text-zinc-600 cursor-not-allowed'
+                  }`}
+                >
+                  <span>↑</span>
+                  <span>Prev</span>
+                  {prevTabId && <span className="hidden sm:inline text-zinc-400">· {TAB_LABELS[prevTabId]}</span>}
+                </button>
 
-              <div className="flex flex-col items-center justify-center min-w-0 flex-1 px-1">
-                <span className="text-[10px] text-zinc-400 truncate max-w-full">
-                  {String(currentTabIdx + 1).padStart(2, '0')} / {String(publicTabsCount).padStart(2, '0')} · {TAB_LABELS[activeTab]}
-                </span>
-                <div className="w-full max-w-[140px] h-1 bg-zinc-800 rounded-full overflow-hidden mt-1.5">
-                  <div
-                    className="h-full bg-orange-500 rounded-full transition-[width] duration-75"
-                    style={{ width: `${Math.max(8, scrollProgress.percent > 0 ? scrollProgress.percent : Math.round(((currentTabIdx + 1) / publicTabsCount) * 100))}%` }}
-                  />
+                <div className="flex flex-col items-center justify-center min-w-0 flex-1 px-1">
+                  <span className="text-[10px] text-zinc-400 truncate max-w-full">
+                    {String(currentTabIdx + 1).padStart(2, '0')} / {String(publicTabsCount).padStart(2, '0')} · {TAB_LABELS[activeTab]}
+                  </span>
+                  <div className="w-full max-w-[140px] h-1 bg-zinc-800 rounded-full overflow-hidden mt-1.5">
+                    <div
+                      className="h-full bg-orange-500 rounded-full transition-[width] duration-75"
+                      style={{ width: `${Math.max(8, Math.round(((currentTabIdx + 1) / publicTabsCount) * 100))}%` }}
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={() => nextTabId && handleTabChange(nextTabId)}
-                disabled={!nextTabId}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5 shrink-0 ${
-                  nextTabId
-                    ? 'border-orange-500/40 bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 hover:border-orange-500 active:scale-95 cursor-pointer'
-                    : 'border-zinc-800/50 bg-zinc-950/30 text-zinc-600 cursor-not-allowed'
-                }`}
-              >
-                {nextTabId && <span className="hidden sm:inline text-orange-300/80">{TAB_LABELS[nextTabId]} ·</span>}
-                <span>Next</span>
-                <span>↓</span>
-              </button>
-            </div>
-          </nav>
-        )}
+                <button
+                  type="button"
+                  onClick={() => nextTabId && handleTabChange(nextTabId)}
+                  disabled={!nextTabId}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5 shrink-0 ${
+                    nextTabId
+                      ? 'border-orange-500/40 bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 hover:border-orange-500 active:scale-95 cursor-pointer'
+                      : 'border-zinc-800/50 bg-zinc-900/30 text-zinc-600 cursor-not-allowed'
+                  }`}
+                >
+                  {nextTabId && <span className="hidden sm:inline text-orange-300/80">{TAB_LABELS[nextTabId]} ·</span>}
+                  <span>Next</span>
+                  <span>↓</span>
+                </button>
+              </div>
+            </motion.nav>
+          )}
+        </AnimatePresence>
       </main>
 
       {/* Scroll Navigation Indicator */}
