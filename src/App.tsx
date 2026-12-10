@@ -82,6 +82,7 @@ export default function App() {
   const scrollAccumulator = useRef(0);
   const scrollFadeTimeout = useRef<any>(null);
   const touchStartY = useRef<number | null>(null);
+  const touchStartX = useRef<number | null>(null);
 
   useEffect(() => {
     const canScrollElement = (el: HTMLElement | null, deltaY: number): boolean => {
@@ -93,9 +94,9 @@ export default function App() {
 
         if ((isScrollable || isTextarea) && el.scrollHeight > el.clientHeight) {
           if (deltaY > 0) { // Scrolling down
-            if (Math.ceil(el.scrollTop + el.clientHeight) < el.scrollHeight) return true;
+            if (Math.ceil(el.scrollTop + el.clientHeight) < el.scrollHeight - 2) return true;
           } else if (deltaY < 0) { // Scrolling up
-            if (el.scrollTop > 0) return true;
+            if (el.scrollTop > 2) return true;
           }
         }
         el = el.parentElement;
@@ -103,11 +104,14 @@ export default function App() {
       return false;
     };
 
-    const processScroll = (e: Event, rawDeltaY: number, thresholdMultiplier: number = 1.0) => {
+    const processScroll = (e: Event, rawDeltaY: number, isTouch: boolean = false) => {
       if (isCmdkOpen || activeTab === 'admin' || document.querySelector('.no-global-scroll')) return;
-      
+
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl?.closest('.status-bar-scroll')) return;
+
       // If the user is scrolling inside a nested scrollable element (like a card), ignore global scroll
-      if (canScrollElement(e.target as HTMLElement, rawDeltaY)) {
+      if (canScrollElement(targetEl, rawDeltaY)) {
         scrollAccumulator.current = 0;
         setScrollProgress({ intent: null, percent: 0 });
         return;
@@ -122,11 +126,21 @@ export default function App() {
       // Cap the delta to prevent a single explosive trackpad flick from triggering instantly
       const deltaY = Math.min(Math.abs(rawDeltaY), 80) * Math.sign(rawDeltaY);
 
-      const atBottom = Math.ceil(window.innerHeight + window.scrollY) >= document.body.offsetHeight - 10;
-      const atTop = window.scrollY <= 10;
-      const hasVerticalScrollbar = document.body.scrollHeight > window.innerHeight;
-      const scrollThreshold = window.innerHeight * thresholdMultiplier;
-      const DEAD_ZONE = 70; // Extra scrolling required before UI ring starts
+      const viewportHeight = window.visualViewport?.height || window.innerHeight;
+      const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+      const docHeight = Math.max(
+        document.documentElement.scrollHeight,
+        document.body.scrollHeight,
+        document.body.offsetHeight
+      );
+
+      const atBottom = Math.ceil(viewportHeight + scrollTop) >= docHeight - 24;
+      const atTop = scrollTop <= 16;
+      const hasVerticalScrollbar = docHeight > viewportHeight + 4;
+      const scrollThreshold = isTouch
+        ? Math.min(180, Math.max(110, viewportHeight * 0.22))
+        : viewportHeight * 1.5;
+      const DEAD_ZONE = isTouch ? 18 : 70; // Extra scrolling required before UI ring starts
 
       if (deltaY > 0) { // Scrolling DOWN
         if (!hasVerticalScrollbar || atBottom) {
@@ -144,7 +158,7 @@ export default function App() {
               setScrollProgress({ intent: null, percent: 0 });
             }
 
-            if (activeScroll > scrollThreshold) {
+            if (activeScroll >= scrollThreshold) {
               lastTransitionTime.current = now;
               scrollAccumulator.current = 0;
               setScrollProgress({ intent: null, percent: 0 });
@@ -171,7 +185,7 @@ export default function App() {
               setScrollProgress({ intent: null, percent: 0 });
             }
 
-            if (activeScroll > scrollThreshold) {
+            if (activeScroll >= scrollThreshold) {
               lastTransitionTime.current = now;
               scrollAccumulator.current = 0;
               setScrollProgress({ intent: null, percent: 0 });
@@ -189,41 +203,49 @@ export default function App() {
         scrollFadeTimeout.current = setTimeout(() => {
           scrollAccumulator.current = 0;
           setScrollProgress({ intent: null, percent: 0 });
-        }, 400);
+        }, 450);
       }
     };
 
     const handleWheel = (e: WheelEvent) => {
-      processScroll(e, e.deltaY, 1.5);
+      processScroll(e, e.deltaY, false);
     };
 
     const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
       touchStartY.current = e.touches[0].clientY;
+      touchStartX.current = e.touches[0].clientX;
     };
 
     const handleTouchMove = (e: TouchEvent) => {
-      if (touchStartY.current === null) return;
+      if (touchStartY.current === null || touchStartX.current === null || e.touches.length !== 1) return;
       const currentY = e.touches[0].clientY;
+      const currentX = e.touches[0].clientX;
       const deltaY = touchStartY.current - currentY;
+      const deltaX = touchStartX.current - currentX;
       touchStartY.current = currentY;
-      // Use a smaller threshold (0.6) for touch so swiping to next page feels responsive
-      processScroll(e, deltaY, 0.6); 
+      touchStartX.current = currentX;
+      if (Math.abs(deltaX) > Math.abs(deltaY)) return;
+      processScroll(e, deltaY, true);
     };
 
     const handleTouchEnd = () => {
       touchStartY.current = null;
+      touchStartX.current = null;
     };
 
     window.addEventListener('wheel', handleWheel, { passive: true });
     window.addEventListener('touchstart', handleTouchStart, { passive: true });
     window.addEventListener('touchmove', handleTouchMove, { passive: true });
     window.addEventListener('touchend', handleTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
     
     return () => {
       window.removeEventListener('wheel', handleWheel);
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('touchmove', handleTouchMove);
       window.removeEventListener('touchend', handleTouchEnd);
+      window.removeEventListener('touchcancel', handleTouchEnd);
     };
   }, [activeTab, isCmdkOpen]);
 
@@ -307,7 +329,7 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-200 font-body flex flex-col pb-[34px] perspective-1000 overflow-x-hidden">
+    <div className="min-h-screen bg-zinc-950 text-zinc-200 font-body flex flex-col pb-[34px] perspective-1000 overflow-x-clip">
       <Toolbar 
         activeTab={activeTab} 
         setActiveTab={handleTabChange} 
@@ -316,7 +338,7 @@ export default function App() {
         setIsMobileMenuOpen={setIsMobileMenuOpen}
       />
       
-      <main className="flex-1 w-full overflow-x-hidden relative min-h-[calc(100vh-86px)]">
+      <main className="flex-1 w-full overflow-x-clip relative min-h-[calc(100vh-86px)]">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
