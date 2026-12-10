@@ -915,7 +915,7 @@ export function Findings() {
       
       <div className="mt-8 flex flex-col items-center gap-4">
         {totalPages > 1 && (
-          <div className="flex items-center gap-2 font-mono text-xs">
+          <div className="flex flex-wrap items-center justify-center gap-2 font-mono text-xs">
             <button 
               onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
               disabled={currentPage === 1}

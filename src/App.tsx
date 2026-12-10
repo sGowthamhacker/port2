@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { TabId } from './types';
 import { Toolbar, StatusBar } from './components/Layout';
 import { CommandPalette } from './components/CommandPalette';
@@ -23,6 +23,20 @@ const TAB_ORDER: TabId[] = [
   'contact',
   'admin'
 ];
+
+const TAB_LABELS: Record<TabId, string> = {
+  dashboard: 'Dashboard',
+  target: 'About Me',
+  comparer: 'Education',
+  intruder: 'Skills',
+  decoder: 'Tech Stack',
+  repeater: 'Projects',
+  sequencer: 'Certs & Exp',
+  proxy: 'Findings',
+  extender: 'Blog',
+  contact: 'Contact',
+  admin: 'Admin'
+};
 
 type TransitionStyle = 'dynamic-slide' | 'fade-up' | 'fade-down' | 'zoom-scale' | 'cyber-flip' | 'random';
 
@@ -96,6 +110,7 @@ export default function App() {
     startY: number;
     lastY: number;
     lastTs: number;
+    pullStartTs: number;
     velocityY: number;
     bottomAnchorY: number | null;
     topAnchorY: number | null;
@@ -108,6 +123,7 @@ export default function App() {
     startY: 0,
     lastY: 0,
     lastTs: 0,
+    pullStartTs: 0,
     velocityY: 0,
     bottomAnchorY: null,
     topAnchorY: null,
@@ -128,10 +144,13 @@ export default function App() {
         const overflowY = style.overflowY;
         const isScrollable = overflowY === 'auto' || overflowY === 'scroll';
         const isTextarea = el.tagName.toLowerCase() === 'textarea';
+        const minOverflowThreshold = isTextarea
+          ? 8
+          : el.scrollWidth > el.clientWidth
+            ? 28
+            : 20;
 
-        // Require > 8px vertical overflow so horizontal overflow-x-auto containers
-        // with subpixel/scrollbar height variance don't block global vertical navigation.
-        if ((isScrollable || isTextarea) && el.scrollHeight > el.clientHeight + 8) {
+        if ((isScrollable || isTextarea) && el.scrollHeight > el.clientHeight + minOverflowThreshold) {
           if (deltaY > 0) {
             if (Math.ceil(el.scrollTop + el.clientHeight) < el.scrollHeight - 4) return true;
           } else if (deltaY < 0) {
@@ -296,6 +315,7 @@ export default function App() {
         startY: touch.clientY,
         lastY: touch.clientY,
         lastTs: performance.now(),
+        pullStartTs: performance.now(),
         velocityY: 0,
         bottomAnchorY: !hasVerticalScrollbar || atBottom ? touch.clientY : null,
         topAnchorY: !hasVerticalScrollbar || atTop ? touch.clientY : null,
@@ -332,48 +352,52 @@ export default function App() {
       const totalDX = g.startX - currentX;
       const totalDY = g.startY - currentY;
 
-      if (!g.lockedIntent && !g.isHorizontal && Math.abs(totalDX) > 22 && Math.abs(totalDX) > Math.abs(totalDY) * 1.25) {
+      if (!g.lockedIntent && !g.isHorizontal && Math.abs(totalDX) > 34 && Math.abs(totalDX) > Math.abs(totalDY) * 1.75) {
         g.isHorizontal = true;
       }
       if (g.isHorizontal) return;
 
-      if (canScrollElement(targetEl, frameDeltaY !== 0 ? frameDeltaY : totalDY)) {
+      if (!g.lockedIntent && canScrollElement(targetEl, frameDeltaY !== 0 ? frameDeltaY : totalDY)) {
         g.bottomAnchorY = null;
         g.topAnchorY = null;
-        if (g.lockedIntent) {
-          g.lockedIntent = null;
-          g.percent = 0;
-          setScrollProgress({ intent: null, percent: 0 });
-        }
         return;
       }
 
-      const { viewportHeight, atBottom, atTop, hasVerticalScrollbar } = getScrollMetrics();
-      const DEAD_ZONE = 10;
-      const touchThreshold = Math.min(120, Math.max(75, viewportHeight * 0.13));
+      const { scrollTop, viewportHeight, docHeight, atBottom, atTop, hasVerticalScrollbar } = getScrollMetrics();
+      const DEAD_ZONE = 6;
+      const touchThreshold = Math.min(105, Math.max(70, viewportHeight * 0.12));
       const currentIdx = TAB_ORDER.indexOf(activeTabRef.current);
       const nextTab = TAB_ORDER[currentIdx + 1];
       const canGoNext = currentIdx >= 0 && currentIdx < TAB_ORDER.length - 1 && nextTab !== 'admin';
       const canGoPrev = currentIdx > 0;
 
-      // Update anchor points dynamically if the finger reaches bottom/top mid-swipe
+      // Update anchor points dynamically without breaking locked gestures due to mobile toolbar resize
       if (!hasVerticalScrollbar || atBottom) {
-        if (g.bottomAnchorY === null) g.bottomAnchorY = currentY;
-      } else {
+        if (g.bottomAnchorY === null) {
+          g.bottomAnchorY = currentY;
+          g.pullStartTs = nowPerf;
+        }
+      } else if (g.lockedIntent !== 'next' || scrollTop < docHeight - viewportHeight - 56) {
         g.bottomAnchorY = null;
       }
 
       if (!hasVerticalScrollbar || atTop) {
-        if (g.topAnchorY === null) g.topAnchorY = currentY;
-      } else {
+        if (g.topAnchorY === null) {
+          g.topAnchorY = currentY;
+          g.pullStartTs = nowPerf;
+        }
+      } else if (g.lockedIntent !== 'prev' || scrollTop > 48) {
         g.topAnchorY = null;
       }
 
       // Check Next Page intent (finger pulling UP while at bottom)
-      if (canGoNext && g.bottomAnchorY !== null && (g.lockedIntent === 'next' || (!g.lockedIntent && totalDY > 6))) {
+      if (canGoNext && g.bottomAnchorY !== null && (g.lockedIntent === 'next' || (!g.lockedIntent && totalDY > 4))) {
         const pullDist = Math.max(0, g.bottomAnchorY - currentY);
         if (pullDist > DEAD_ZONE) {
-          g.lockedIntent = 'next';
+          if (g.lockedIntent !== 'next') {
+            g.lockedIntent = 'next';
+            g.pullStartTs = nowPerf;
+          }
           const pct = Math.min(100, Math.max(1, Math.round(((pullDist - DEAD_ZONE) / touchThreshold) * 100)));
           g.percent = pct;
           setScrollProgress({ intent: 'next', percent: pct });
@@ -385,7 +409,7 @@ export default function App() {
         } else if (g.lockedIntent === 'next') {
           g.percent = 0;
           setScrollProgress({ intent: null, percent: 0 });
-          if (currentY > g.bottomAnchorY + 8) {
+          if (currentY > g.bottomAnchorY + 12) {
             g.lockedIntent = null;
           }
           return;
@@ -393,10 +417,13 @@ export default function App() {
       }
 
       // Check Previous Page intent (finger pulling DOWN while at top)
-      if (canGoPrev && g.topAnchorY !== null && (g.lockedIntent === 'prev' || (!g.lockedIntent && totalDY < -6))) {
+      if (canGoPrev && g.topAnchorY !== null && (g.lockedIntent === 'prev' || (!g.lockedIntent && totalDY < -4))) {
         const pullDist = Math.max(0, currentY - g.topAnchorY);
         if (pullDist > DEAD_ZONE) {
-          g.lockedIntent = 'prev';
+          if (g.lockedIntent !== 'prev') {
+            g.lockedIntent = 'prev';
+            g.pullStartTs = nowPerf;
+          }
           const pct = Math.min(100, Math.max(1, Math.round(((pullDist - DEAD_ZONE) / touchThreshold) * 100)));
           g.percent = pct;
           setScrollProgress({ intent: 'prev', percent: pct });
@@ -408,7 +435,7 @@ export default function App() {
         } else if (g.lockedIntent === 'prev') {
           g.percent = 0;
           setScrollProgress({ intent: null, percent: 0 });
-          if (currentY < g.topAnchorY - 8) {
+          if (currentY < g.topAnchorY - 12) {
             g.lockedIntent = null;
           }
           return;
@@ -429,12 +456,20 @@ export default function App() {
       const intent = g.lockedIntent;
       const pct = g.percent;
       const vel = g.velocityY;
+      const elapsed = Math.max(16, performance.now() - g.pullStartTs);
+      const avgPullDist =
+        intent === 'next' && g.bottomAnchorY !== null
+          ? Math.max(0, g.bottomAnchorY - g.lastY)
+          : intent === 'prev' && g.topAnchorY !== null
+            ? Math.max(0, g.lastY - g.topAnchorY)
+            : 0;
+      const avgVel = avgPullDist / elapsed;
       const currentIdx = TAB_ORDER.indexOf(activeTabRef.current);
 
       if (intent && Date.now() - lastTransitionTime.current >= 900) {
-        const isFastFlickNext = intent === 'next' && vel > 0.6 && pct >= 35;
-        const isFastFlickPrev = intent === 'prev' && vel < -0.6 && pct >= 35;
-        const isStrongPull = pct >= 65;
+        const isFastFlickNext = intent === 'next' && (vel > 0.42 || avgVel > 0.25) && pct >= 30;
+        const isFastFlickPrev = intent === 'prev' && (vel < -0.42 || avgVel > 0.25) && pct >= 30;
+        const isStrongPull = pct >= 50;
 
         if (intent === 'next' && (isStrongPull || isFastFlickNext)) {
           const nextTab = TAB_ORDER[currentIdx + 1];
@@ -479,10 +514,10 @@ export default function App() {
     return currIdx >= prevIdx ? 1 : -1;
   };
 
-  // Define transition variants based on selected style
-  const getVariants = () => {
+  // Memoize page transition variants per tab transition so scroll progress updates don't re-roll random styles
+  const activeVariants = useMemo(() => {
     const direction = getSlideDirection();
-    const style = transitionStyle === 'random' 
+    const style = transitionStyle === 'random'
       ? (['dynamic-slide', 'fade-up', 'fade-down', 'zoom-scale', 'cyber-flip'][Math.floor(Math.random() * 5)] as TransitionStyle)
       : transitionStyle;
 
@@ -524,7 +559,14 @@ export default function App() {
           exit: { opacity: 0, y: -20 }
         };
     }
-  };
+  }, [activeTab, prevTab, transitionStyle]);
+
+  const currentTabIdx = TAB_ORDER.indexOf(activeTab);
+  const publicTabsCount = TAB_ORDER.length - 1; // exclude admin
+  const prevTabId = currentTabIdx > 0 ? TAB_ORDER[currentTabIdx - 1] : null;
+  const nextTabId = currentTabIdx >= 0 && currentTabIdx < TAB_ORDER.length - 1 && TAB_ORDER[currentTabIdx + 1] !== 'admin'
+    ? TAB_ORDER[currentTabIdx + 1]
+    : null;
 
   const renderActivePanel = () => {
     switch (activeTab) {
@@ -553,7 +595,7 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-200 font-body flex flex-col pb-[34px] perspective-1000 overflow-x-clip">
+    <div className="min-h-screen bg-zinc-950 text-zinc-200 font-body flex flex-col pb-[54px] sm:pb-[38px] perspective-1000 overflow-x-clip">
       <Toolbar 
         activeTab={activeTab} 
         setActiveTab={handleTabChange} 
@@ -562,20 +604,74 @@ export default function App() {
         setIsMobileMenuOpen={setIsMobileMenuOpen}
       />
       
-      <main className="flex-1 w-full overflow-x-clip relative min-h-[calc(100vh-86px)]">
-        <AnimatePresence mode="wait" onExitComplete={() => window.scrollTo({ top: 0, behavior: 'auto' })}>
-          <motion.div
-            key={activeTab}
-            variants={getVariants()}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            transition={{ type: 'spring', damping: 25, stiffness: 140, mass: 0.9 }}
-            className="w-full min-h-full"
+      <main className="group/main flex-1 w-full overflow-x-clip relative min-h-[calc(100dvh-106px)] sm:min-h-[calc(100vh-90px)] flex flex-col">
+        <div className="flex-1 w-full">
+          <AnimatePresence mode="wait" onExitComplete={() => window.scrollTo({ top: 0, behavior: 'auto' })}>
+            <motion.div
+              key={activeTab}
+              variants={activeVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={{ type: 'spring', damping: 25, stiffness: 140, mass: 0.9 }}
+              className="w-full min-h-full"
+            >
+              {renderActivePanel()}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {/* In-flow responsive bottom scroller navigation (never overlaps page content or StatusBar) */}
+        {activeTab !== 'admin' && (
+          <nav
+            aria-label="Page scroller navigation"
+            className="group-has-[.no-global-scroll]/main:hidden w-full px-4 sm:px-6 md:px-10 pt-2 pb-4 mt-auto"
           >
-            {renderActivePanel()}
-          </motion.div>
-        </AnimatePresence>
+            <div className="flex items-center justify-between gap-2 sm:gap-4 px-3 py-2 bg-zinc-900/70 border border-zinc-800/80 rounded-xl font-mono text-[11px]">
+              <button
+                type="button"
+                onClick={() => prevTabId && handleTabChange(prevTabId)}
+                disabled={!prevTabId}
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5 shrink-0 ${
+                  prevTabId
+                    ? 'border-zinc-700 bg-zinc-950/70 text-zinc-200 hover:border-orange-500/50 hover:text-orange-400 active:scale-95 cursor-pointer'
+                    : 'border-zinc-800/50 bg-zinc-950/30 text-zinc-600 cursor-not-allowed'
+                }`}
+              >
+                <span>↑</span>
+                <span>Prev</span>
+                {prevTabId && <span className="hidden sm:inline text-zinc-400">· {TAB_LABELS[prevTabId]}</span>}
+              </button>
+
+              <div className="flex flex-col items-center justify-center min-w-0 flex-1 px-1">
+                <span className="text-[10px] text-zinc-400 truncate max-w-full">
+                  {String(currentTabIdx + 1).padStart(2, '0')} / {String(publicTabsCount).padStart(2, '0')} · {TAB_LABELS[activeTab]}
+                </span>
+                <div className="w-full max-w-[140px] h-1 bg-zinc-800 rounded-full overflow-hidden mt-1.5">
+                  <div
+                    className="h-full bg-orange-500 rounded-full transition-[width] duration-75"
+                    style={{ width: `${Math.max(8, scrollProgress.percent > 0 ? scrollProgress.percent : Math.round(((currentTabIdx + 1) / publicTabsCount) * 100))}%` }}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => nextTabId && handleTabChange(nextTabId)}
+                disabled={!nextTabId}
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg border transition-colors flex items-center gap-1.5 shrink-0 ${
+                  nextTabId
+                    ? 'border-orange-500/40 bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 hover:border-orange-500 active:scale-95 cursor-pointer'
+                    : 'border-zinc-800/50 bg-zinc-950/30 text-zinc-600 cursor-not-allowed'
+                }`}
+              >
+                {nextTabId && <span className="hidden sm:inline text-orange-300/80">{TAB_LABELS[nextTabId]} ·</span>}
+                <span>Next</span>
+                <span>↓</span>
+              </button>
+            </div>
+          </nav>
+        )}
       </main>
 
       {/* Scroll Navigation Indicator */}
@@ -585,8 +681,8 @@ export default function App() {
             initial={{ opacity: 0, y: scrollProgress.intent === 'next' ? 20 : -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            className={`fixed left-1/2 -translate-x-1/2 z-[100] pointer-events-none flex items-center gap-3 px-4 py-2.5 bg-zinc-950/90 backdrop-blur-md border border-orange-500/30 rounded-full shadow-[0_0_20px_rgba(249,115,22,0.15)] whitespace-nowrap ${
-              scrollProgress.intent === 'next' ? 'bottom-16 sm:bottom-20' : 'top-20'
+            className={`fixed left-1/2 -translate-x-1/2 z-[60] pointer-events-none flex items-center gap-3 px-4 py-2 bg-zinc-950/95 backdrop-blur-md border border-orange-500/40 rounded-full shadow-[0_0_20px_rgba(249,115,22,0.2)] whitespace-nowrap ${
+              scrollProgress.intent === 'next' ? 'bottom-16 sm:bottom-14' : 'top-16 sm:top-20'
             }`}
           >
             <div className="flex items-center gap-2">

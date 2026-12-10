@@ -1009,7 +1009,7 @@ export function Skills() {
   };
 
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-0 sm:p-2 w-full flex flex-col h-[calc(100vh-80px)] min-h-[500px]">
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-0 sm:p-2 w-full flex flex-col h-[calc(100dvh-176px)] sm:h-[calc(100vh-156px)] min-h-[420px]">
       <div className="flex flex-col w-full h-full border border-zinc-800 rounded-lg overflow-hidden bg-[#1e1e1e] font-sans shadow-2xl">
         
         {/* VS Code Header */}

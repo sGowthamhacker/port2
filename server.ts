@@ -1,11 +1,19 @@
+import "dotenv/config";
 import express, { Request, Response, NextFunction } from "express";
 import path from "path";
 import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import nodemailer from "nodemailer";
 
-const SESSION_SECRET =
-  process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+const SESSION_SECRET = (() => {
+  const explicit = (process.env.ADMIN_SESSION_SECRET || "").trim();
+  if (explicit.length >= 16) return explicit;
+  const seed = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.ADMIN_PASSCODE || "").trim();
+  if (seed && seed !== "placeholder") {
+    return crypto.createHmac("sha256", seed).update("portfolio-admin-session-v1").digest("hex");
+  }
+  return crypto.randomBytes(32).toString("hex");
+})();
 
 // In-memory preview fallbacks when Supabase/SMTP secrets are not yet configured
 let memoryClaimedAdminHash: string | null = null;
@@ -300,7 +308,7 @@ async function startServer() {
       const cfg = getSupabaseServerConfig();
       if (!cfg.hasPublicRead) {
         memoryVisitCount += 1;
-        return res.json({ visits: memoryVisitCount });
+        return res.json({ visits: memoryVisitCount, persisted: false });
       }
 
       const readKey = cfg.serviceKey || cfg.anonKey;
@@ -311,7 +319,8 @@ async function startServer() {
         }
       );
 
-      let visits = memoryVisitCount;
+      let visits = memoryVisitCount + 1;
+      let persisted = false;
       if (response.ok) {
         const data = await response.json();
         if (
@@ -320,14 +329,14 @@ async function startServer() {
           data[0].content &&
           typeof data[0].content.visits === "number"
         ) {
-          visits = data[0].content.visits + 1;
+          visits = Math.max(data[0].content.visits + 1, memoryVisitCount + 1);
         } else {
-          visits = 1001;
+          visits = memoryVisitCount + 1;
         }
         memoryVisitCount = visits;
 
         if (cfg.hasServiceRole) {
-          await fetch(`${cfg.url}/rest/v1/portfolio`, {
+          const writeRes = await fetch(`${cfg.url}/rest/v1/portfolio`, {
             method: "POST",
             headers: {
               apikey: cfg.serviceKey,
@@ -335,15 +344,23 @@ async function startServer() {
               "Content-Type": "application/json",
               Prefer: "resolution=merge-duplicates,return=minimal",
             },
-            body: JSON.stringify({ id: 999, content: { visits } }),
+            body: JSON.stringify({
+              id: 999,
+              content: { visits },
+              updated_at: new Date().toISOString(),
+            }),
           });
+          persisted = writeRes.ok;
         }
+      } else {
+        memoryVisitCount = visits;
       }
 
-      res.json({ visits });
+      res.json({ visits, persisted });
     } catch (error) {
       console.error("Visit Counter Error:", error);
-      res.status(500).json({ visits: memoryVisitCount });
+      memoryVisitCount += 1;
+      res.status(200).json({ visits: memoryVisitCount, persisted: false });
     }
   });
 
