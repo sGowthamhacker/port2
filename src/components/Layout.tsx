@@ -414,8 +414,8 @@ export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolea
   }, []);
 
   return (
-    <div className="status-bar-scroll fixed bottom-0 left-0 right-0 min-h-[42px] sm:min-h-[30px] sm:h-[30px] pb-[env(safe-area-inset-bottom)] bg-zinc-900/95 backdrop-blur-md border-t border-zinc-800 flex items-center justify-between gap-2 sm:gap-5 px-3 sm:px-4 font-mono text-[10px] text-zinc-400 z-50 overflow-x-auto whitespace-nowrap touch-pan-x scrollbar-hide select-none">
-      <div className="flex items-center gap-2.5 sm:gap-5 shrink-0 min-w-0">
+    <div className="status-bar-scroll fixed bottom-0 left-0 right-0 min-h-[42px] sm:min-h-[30px] sm:h-[30px] pb-[env(safe-area-inset-bottom)] bg-zinc-900/95 backdrop-blur-md border-t border-zinc-800 flex items-center justify-between gap-2 sm:gap-5 px-2.5 sm:px-4 font-mono text-[10px] text-zinc-400 z-50 overflow-x-auto whitespace-nowrap touch-pan-x scrollbar-hide select-none">
+      <div className="flex items-center gap-2 sm:gap-5 shrink-0">
         <button 
           type="button"
           onClick={() => setInterceptOn(!interceptOn)}
@@ -426,38 +426,38 @@ export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolea
         </button>
         <div className="flex items-center gap-1 shrink-0">Visits: <span className="text-zinc-200 font-semibold">{visitCount}</span></div>
         <div className="hidden sm:flex items-center gap-1.5 shrink-0">Last: <span className="text-zinc-200">{lastReq}</span></div>
-        <div className="flex items-center gap-1 shrink-0 min-w-0">
+        <div className="flex items-center gap-1 shrink-0">
           <span className="hidden sm:inline">Scope:</span>{' '}
           <a
             href={`https://${hostname}`}
             target="_blank"
             rel="noreferrer"
             title={hostname}
-            className="hover:text-zinc-200 transition-colors underline decoration-zinc-700 underline-offset-2 hover:decoration-zinc-400 max-w-[92px] sm:max-w-[220px] md:max-w-none truncate inline-block align-bottom"
+            className="hover:text-zinc-200 transition-colors underline decoration-zinc-700 underline-offset-2 hover:decoration-zinc-400 whitespace-nowrap shrink-0"
           >
             {hostname}
           </a>
         </div>
       </div>
-      <div className="ml-auto flex items-center gap-2 sm:gap-4 text-zinc-400 shrink-0">
+      <div className="ml-auto flex items-center gap-1.5 sm:gap-4 text-zinc-400 shrink-0">
         <span className="hidden lg:inline text-zinc-500">Portfolio UI — built for {hostname}</span>
-        <div className="flex items-center gap-1 sm:gap-3 sm:border-l sm:border-zinc-800 sm:pl-4">
-          <a href="mailto:gowthamgowtham7672@gmail.com" target="_blank" rel="noreferrer" className="p-1.5 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-[#EA4335] transition-colors flex items-center justify-center" title="Email" aria-label="Email">
+        <div className="flex items-center gap-0.5 sm:gap-3 sm:border-l sm:border-zinc-800 sm:pl-4">
+          <a href="mailto:gowthamgowtham7672@gmail.com" target="_blank" rel="noreferrer" className="p-1 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-[#EA4335] transition-colors flex items-center justify-center" title="Email" aria-label="Email">
             <Mail className="w-3.5 h-3.5" />
           </a>
-          <a href="https://in.linkedin.com/in/gowtham-s-528631249" target="_blank" rel="noreferrer" className="p-1.5 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-[#0A66C2] transition-colors flex items-center justify-center" title="LinkedIn" aria-label="LinkedIn">
+          <a href="https://in.linkedin.com/in/gowtham-s-528631249" target="_blank" rel="noreferrer" className="p-1 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-[#0A66C2] transition-colors flex items-center justify-center" title="LinkedIn" aria-label="LinkedIn">
             <Linkedin className="w-3.5 h-3.5" />
           </a>
-          <a href="https://github.com/sGowthamhacker/" target="_blank" rel="noreferrer" className="p-1.5 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-white transition-colors flex items-center justify-center" title="GitHub" aria-label="GitHub">
+          <a href="https://github.com/sGowthamhacker/" target="_blank" rel="noreferrer" className="p-1 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-white transition-colors flex items-center justify-center" title="GitHub" aria-label="GitHub">
             <Github className="w-3.5 h-3.5" />
           </a>
-          <a href="https://x.com/hackers_00?t=7NOXZfGHFA37-FPR-iaraA&s=09" target="_blank" rel="noreferrer" className="p-1.5 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-[#1DA1F2] transition-colors flex items-center justify-center" title="X (Twitter)" aria-label="X (Twitter)">
+          <a href="https://x.com/hackers_00?t=7NOXZfGHFA37-FPR-iaraA&s=09" target="_blank" rel="noreferrer" className="p-1 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-[#1DA1F2] transition-colors flex items-center justify-center" title="X (Twitter)" aria-label="X (Twitter)">
             <Twitter className="w-3.5 h-3.5" />
           </a>
-          <a href="https://www.instagram.com/gow.tham__rk?utm_source=qr&igsh=NWpveGJ6eXZ0bWM3" target="_blank" rel="noreferrer" className="p-1.5 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-[#E1306C] transition-colors flex items-center justify-center" title="Instagram" aria-label="Instagram">
+          <a href="https://www.instagram.com/gow.tham__rk?utm_source=qr&igsh=NWpveGJ6eXZ0bWM3" target="_blank" rel="noreferrer" className="p-1 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-[#E1306C] transition-colors flex items-center justify-center" title="Instagram" aria-label="Instagram">
             <Instagram className="w-3.5 h-3.5" />
           </a>
-          <a href="https://wa.me/919346082957" target="_blank" rel="noreferrer" className="p-1.5 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-[#25D366] transition-colors flex items-center justify-center" title="WhatsApp" aria-label="WhatsApp">
+          <a href="https://wa.me/919346082957" target="_blank" rel="noreferrer" className="p-1 sm:p-0.5 rounded hover:bg-zinc-800/80 hover:text-[#25D366] transition-colors flex items-center justify-center" title="WhatsApp" aria-label="WhatsApp">
             <MessageCircle className="w-3.5 h-3.5" />
           </a>
         </div>
