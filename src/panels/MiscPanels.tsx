@@ -147,7 +147,7 @@ export function Education() {
   }, [dashboardInfo, educationList]);
 
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 md:p-10 w-full flex flex-col h-full gap-6 overflow-y-auto">
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 md:p-10 w-full flex flex-col min-h-full gap-6">
       <div className="border border-zinc-700 rounded-lg bg-zinc-950 overflow-hidden flex flex-col w-full shadow-2xl shrink-0">
         {/* Diff Header */}
         <div className="bg-zinc-900 border-b border-zinc-700 flex flex-wrap items-center justify-between text-zinc-400 font-mono text-[11px] px-3 sm:px-4 py-2.5 sm:py-3 gap-2">

@@ -900,7 +900,7 @@ export function Tech() {
   }, [processedTechStack, searchTerm, selectedCategory]);
 
   return (
-    <div className="p-4 sm:py-8 sm:px-16 lg:px-24 w-full h-full bg-transparent overflow-y-auto custom-scrollbar">
+    <div className="p-4 sm:py-8 sm:px-16 lg:px-24 w-full min-h-full bg-transparent">
       <div className="w-full pb-48">
         <div className="mb-8 sm:mb-10 border-b border-zinc-800 pb-4 sm:pb-5">
           <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
