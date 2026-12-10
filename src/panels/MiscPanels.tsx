@@ -404,7 +404,9 @@ export function Journey() {
                   <td className={`p-3 font-bold ${e.status.startsWith('2') ? 'text-emerald-400' : 'text-zinc-500'}`}>{e.status}</td>
                 </>
               )}>
-                <div className="p-4 bg-zinc-900/50 border-t border-zinc-700/50 border-dashed text-zinc-400 text-[13px] font-body leading-relaxed" dangerouslySetInnerHTML={{__html: e.detail}} />
+                <div className="p-4 bg-zinc-900/50 border-t border-zinc-700/50 border-dashed text-zinc-400 text-[13px] font-body leading-relaxed">
+                  <ReactMarkdown>{e.detail || ''}</ReactMarkdown>
+                </div>
               </ExpandRow>
             ))}
           </tbody>

@@ -3,6 +3,7 @@ import { TabId } from '../types';
 import { useData } from '../context/DataContext';
 import { useEffect, useState, useRef } from 'react';
 import { motion } from 'motion/react';
+import { getSafeHttpUrl } from '../utils/url';
 
 export function Toolbar({ 
   activeTab, 
@@ -95,7 +96,10 @@ export function Toolbar({
           onDoubleClick={() => setActiveTab('admin')}
           
         />
-        <span>GOWTHAM.SEC</span>
+        <span
+          onClick={() => setActiveTab('dashboard')}
+          className="cursor-pointer"
+        >GOWTHAM.SEC</span>
       </div>
       
       <div className="hidden sm:block flex-1 min-w-0 overflow-x-auto overflow-y-hidden hide-scrollbar px-1 sm:px-2">
@@ -339,11 +343,18 @@ export function Sidebar({ activeTab, setActiveTab }: { activeTab: TabId, setActi
       ))}
 
       <div className="text-zinc-500 text-[10px] tracking-widest px-4 pt-4 pb-1.5 uppercase">Scope</div>
-      {(data.socialLinks || []).map((social, i) => (
-        <div key={i} className="px-4 py-1.5 pl-[22px] text-zinc-400 cursor-default truncate hover:text-zinc-200 transition-colors">
-          <a href={social.url.startsWith('http') ? social.url : `https://${social.url}`} target="_blank" rel="noopener noreferrer">{social.platform}</a>
-        </div>
-      ))}
+      {(data.socialLinks || []).map((social, i) => {
+        const safeUrl = getSafeHttpUrl(social.url);
+        return (
+          <div key={i} className="px-4 py-1.5 pl-[22px] text-zinc-400 cursor-default truncate hover:text-zinc-200 transition-colors">
+            {safeUrl ? (
+              <a href={safeUrl} target="_blank" rel="noopener noreferrer">{social.platform}</a>
+            ) : (
+              <span>{social.platform}</span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -360,45 +371,16 @@ export function StatusBar({ interceptOn, setInterceptOn }: { interceptOn: boolea
 
     const incrementVisit = async () => {
       try {
-        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-        const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-        
-        if (!supabaseUrl || !supabaseKey || supabaseUrl.includes('placeholder')) {
-           setVisitCount(1000);
-           return;
-        }
-
-        // Fetch current visits
-        const response = await fetch(`${supabaseUrl}/rest/v1/portfolio?id=eq.999&select=content`, {
-          headers: { "apikey": supabaseKey, "Authorization": `Bearer ${supabaseKey}` }
-        });
-        
-        let visits = 1000;
+        const response = await fetch('/api/visit', { method: 'POST' });
         if (response.ok) {
-          const data = await response.json();
-          if (data && data.length > 0 && data[0].content && typeof data[0].content.visits === 'number') {
-            visits = data[0].content.visits + 1;
-          } else {
-            visits = 1001;
+          const json = await response.json();
+          if (typeof json?.visits === 'number') {
+            setVisitCount(json.visits);
+            return;
           }
-
-          // Update the count in the database
-          await fetch(`${supabaseUrl}/rest/v1/portfolio?id=eq.999`, {
-            method: 'PATCH',
-            headers: { 
-              "apikey": supabaseKey, 
-              "Authorization": `Bearer ${supabaseKey}`,
-              "Content-Type": "application/json",
-              "Prefer": "return=minimal"
-            },
-            body: JSON.stringify({ content: { visits } })
-          });
-          
-          setVisitCount(visits);
-        } else {
-          setVisitCount(1000);
         }
-      } catch (e) {
+        setVisitCount(1000);
+      } catch {
         setVisitCount(1000);
       }
     };

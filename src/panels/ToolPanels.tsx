@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { Eyebrow } from './CorePanels';
 import { useData } from '../context/DataContext';
+import { getSafeHttpUrl, getSafeMediaUrl } from '../utils/url';
 
 const autoStatus = (level: string, currentStatus?: string) => {
   const normStatus = (currentStatus || '').trim();
@@ -220,7 +221,7 @@ export function Projects() {
       </div>
 
       <AnimatePresence>
-        {viewProjectModalOpen && p.projectUrl && (
+        {viewProjectModalOpen && getSafeHttpUrl(p.projectUrl) && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 md:p-10 bg-black/80 backdrop-blur-sm" onClick={() => setViewProjectModalOpen(false)}>
             <motion.div 
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
@@ -243,10 +244,10 @@ export function Projects() {
               </div>
               <div className="flex-1 bg-zinc-950 relative rounded-b-xl overflow-hidden">
                 <iframe 
-                  src={p.projectUrl} 
+                  src={getSafeHttpUrl(p.projectUrl)!} 
                   className="absolute inset-0 w-full h-full border-0 bg-zinc-900" 
                   title={`${p.name} Preview`}
-                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                  sandbox="allow-scripts allow-forms allow-popups"
                 />
               </div>
             </motion.div>
@@ -679,12 +680,16 @@ export function Certs() {
 
               {/* Image Preview */}
               <div className="flex-1 overflow-auto max-h-[65vh] flex items-center justify-center bg-zinc-950/80 rounded-lg border border-zinc-800 p-2">
-                <img
-                  src={selectedImage}
-                  alt="Certificate Preview"
-                  className="max-w-full max-h-[60vh] object-contain rounded shadow-lg mx-auto"
-                  referrerPolicy="no-referrer"
-                />
+                {getSafeMediaUrl(selectedImage) ? (
+                  <img
+                    src={getSafeMediaUrl(selectedImage)!}
+                    alt="Certificate Preview"
+                    className="max-w-full max-h-[60vh] object-contain rounded shadow-lg mx-auto"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="text-red-400 font-mono text-xs p-4">Blocked unsafe certificate URL</div>
+                )}
               </div>
 
               {/* Modal Footer */}
@@ -693,13 +698,17 @@ export function Certs() {
                   <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
                   <span>Verified Security Artifact</span>
                 </div>
-                <button
-                  onClick={() => window.open(selectedImage, '_blank')}
-                  className="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 flex items-center gap-1.5 transition-colors"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Open Full Resolution</span>
-                </button>
+                {getSafeMediaUrl(selectedImage) && (
+                  <a
+                    href={getSafeMediaUrl(selectedImage)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-zinc-700 flex items-center gap-1.5 transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open Full Resolution</span>
+                  </a>
+                )}
               </div>
             </motion.div>
           </motion.div>

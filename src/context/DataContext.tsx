@@ -6,8 +6,8 @@ export type PortfolioData = typeof defaultData;
 
 interface DataContextType {
   data: PortfolioData;
-  updateData: (newData: PortfolioData) => Promise<void>;
-  resetData: () => Promise<void>;
+  updateData: (newData: PortfolioData, adminToken?: string) => Promise<void>;
+  resetData: (adminToken?: string) => Promise<void>;
   isLoading: boolean;
 }
 
@@ -15,60 +15,65 @@ const DataContext = createContext<DataContextType | undefined>(undefined);
 
 export const normalizePortfolioData = (raw: any): PortfolioData => {
   if (!raw || typeof raw !== 'object') return { ...defaultData };
-  
+
+  const sanitizedRaw = { ...raw };
+  if ('_adminPassword' in sanitizedRaw) {
+    delete sanitizedRaw._adminPassword;
+  }
+
   return {
     ...defaultData,
-    ...raw,
+    ...sanitizedRaw,
     dashboardInfo: {
       ...defaultData.dashboardInfo,
-      ...(raw.dashboardInfo || {})
+      ...(sanitizedRaw.dashboardInfo || {})
     },
-    dashboardStats: Array.isArray(raw.dashboardStats)
-      ? raw.dashboardStats 
+    dashboardStats: Array.isArray(sanitizedRaw.dashboardStats)
+      ? sanitizedRaw.dashboardStats
       : defaultData.dashboardStats,
     aboutInfo: {
       ...defaultData.aboutInfo,
-      ...(raw.aboutInfo || {})
+      ...(sanitizedRaw.aboutInfo || {})
     },
     contactInfo: {
       ...defaultData.contactInfo,
-      ...(raw.contactInfo || {})
+      ...(sanitizedRaw.contactInfo || {})
     },
-    socialLinks: Array.isArray(raw.socialLinks)
-      ? raw.socialLinks
+    socialLinks: Array.isArray(sanitizedRaw.socialLinks)
+      ? sanitizedRaw.socialLinks
       : defaultData.socialLinks,
-    projects: Array.isArray(raw.projects)
-      ? raw.projects
+    projects: Array.isArray(sanitizedRaw.projects)
+      ? sanitizedRaw.projects
       : defaultData.projects,
-    skills: Array.isArray(raw.skills)
-      ? raw.skills
+    skills: Array.isArray(sanitizedRaw.skills)
+      ? sanitizedRaw.skills
       : defaultData.skills,
-    certs: Array.isArray(raw.certs)
-      ? raw.certs
+    certs: Array.isArray(sanitizedRaw.certs)
+      ? sanitizedRaw.certs
       : defaultData.certs,
-    techStack: Array.isArray(raw.techStack)
-      ? raw.techStack
+    techStack: Array.isArray(sanitizedRaw.techStack)
+      ? sanitizedRaw.techStack
       : defaultData.techStack,
-    educationList: Array.isArray(raw.educationList)
-      ? raw.educationList
+    educationList: Array.isArray(sanitizedRaw.educationList)
+      ? sanitizedRaw.educationList
       : defaultData.educationList,
-    experience: Array.isArray(raw.experience)
-      ? raw.experience
+    experience: Array.isArray(sanitizedRaw.experience)
+      ? sanitizedRaw.experience
       : defaultData.experience,
-    experiences: Array.isArray(raw.experiences)
-      ? raw.experiences
+    experiences: Array.isArray(sanitizedRaw.experiences)
+      ? sanitizedRaw.experiences
       : defaultData.experiences,
-    findings: Array.isArray(raw.findings)
-      ? raw.findings
+    findings: Array.isArray(sanitizedRaw.findings)
+      ? sanitizedRaw.findings
       : defaultData.findings,
-    achievements: Array.isArray(raw.achievements)
-      ? raw.achievements
+    achievements: Array.isArray(sanitizedRaw.achievements)
+      ? sanitizedRaw.achievements
       : defaultData.achievements,
-    skillPositions: Array.isArray(raw.skillPositions)
-      ? raw.skillPositions
+    skillPositions: Array.isArray(sanitizedRaw.skillPositions)
+      ? sanitizedRaw.skillPositions
       : defaultData.skillPositions,
-    posts: Array.isArray(raw.posts)
-      ? raw.posts
+    posts: Array.isArray(sanitizedRaw.posts)
+      ? sanitizedRaw.posts
       : defaultData.posts
   };
 };
@@ -79,7 +84,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     if (saved) {
       try {
         return normalizePortfolioData(JSON.parse(saved));
-      } catch (e) {
+      } catch {
         return { ...defaultData };
       }
     }
@@ -88,68 +93,95 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const fetchSupabaseData = async () => {
+    const fetchPortfolioData = async () => {
       try {
-        if (!isSupabaseConfigured) {
-          throw new Error('Supabase not configured');
-        }
-        const { data: row, error } = await supabase
-          .from('portfolio')
-          .select('content')
-          .eq('id', 1)
-          .single();
-        
-        if (error || !row) {
-          console.log('No data found in Supabase (or error), falling back to localStorage.', error?.message);
-          const saved = localStorage.getItem('portfolioData');
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            const normalized = normalizePortfolioData(parsed);
+        if (isSupabaseConfigured) {
+          const { data: row, error } = await supabase
+            .from('portfolio')
+            .select('content')
+            .eq('id', 1)
+            .single();
+
+          if (!error && row && row.content) {
+            const normalized = normalizePortfolioData(row.content);
             setData(normalized);
+            localStorage.setItem('portfolioData', JSON.stringify(normalized));
+            return;
           }
-        } else if (row && row.content) {
-          const normalized = normalizePortfolioData(row.content);
-          setData(normalized);
-          // Sync local storage backup
-          localStorage.setItem('portfolioData', JSON.stringify(normalized));
+        }
+
+        // Fallback to backend /api/portfolio endpoint
+        const apiRes = await fetch('/api/portfolio');
+        if (apiRes.ok) {
+          const json = await apiRes.json();
+          if (json?.content) {
+            const normalized = normalizePortfolioData(json.content);
+            setData(normalized);
+            localStorage.setItem('portfolioData', JSON.stringify(normalized));
+            return;
+          }
+        }
+
+        const saved = localStorage.getItem('portfolioData');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          setData(normalizePortfolioData(parsed));
         }
       } catch (e) {
-        console.error('Failed to fetch from supabase', e);
+        console.error('Failed to fetch portfolio data', e);
       } finally {
         setIsLoading(false);
       }
     };
-    
-    fetchSupabaseData();
+
+    fetchPortfolioData();
   }, []);
 
-  const updateData = async (newData: PortfolioData) => {
+  const updateData = async (newData: PortfolioData, adminToken?: string) => {
     const normalized = normalizePortfolioData(newData);
     setData(normalized);
     localStorage.setItem('portfolioData', JSON.stringify(normalized));
-    
-    const { error } = await supabase
-      .from('portfolio')
-      .upsert({ id: 1, content: normalized });
-      
-    if (error) {
-      console.error('Error saving to supabase', error);
-      throw new Error(error.message);
+
+    if (!adminToken) {
+      throw new Error('Admin authentication token required to save changes.');
+    }
+
+    const res = await fetch('/api/admin/portfolio', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`
+      },
+      body: JSON.stringify({ content: normalized })
+    });
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.error || `Failed to save changes (${res.status})`);
     }
   };
 
-  const resetData = async () => {
+  const resetData = async (adminToken?: string) => {
     const freshDefault = normalizePortfolioData(JSON.parse(JSON.stringify(defaultData)));
     setData(freshDefault);
     localStorage.setItem('portfolioData', JSON.stringify(freshDefault));
 
-    const { error } = await supabase
-      .from('portfolio')
-      .upsert({ id: 1, content: freshDefault });
+    if (!adminToken) {
+      throw new Error('Admin authentication token required to reset data.');
+    }
 
-    if (error) {
-      console.error('Error resetting database to defaults in Supabase:', error);
-      throw new Error(error.message);
+    const res = await fetch('/api/admin/portfolio/reset', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`
+      },
+      body: JSON.stringify({ content: freshDefault })
+    });
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.error || `Failed to reset database (${res.status})`);
     }
   };
 
@@ -171,4 +203,3 @@ export function useData() {
   if (!context) throw new Error('useData must be used within DataProvider');
   return context;
 }
-

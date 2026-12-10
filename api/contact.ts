@@ -1,9 +1,35 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import * as nodemailer from 'nodemailer';
 
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function stripHeaderControls(str: string): string {
+  return str.replace(/[\r\n\0]+/g, ' ').trim();
+}
+
+function isValidEmail(email: string): boolean {
+  return (
+    typeof email === 'string' &&
+    email.length >= 3 &&
+    email.length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
+    !/[\r\n]/.test(email)
+  );
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // Add CORS headers just in case Vercel is blocking cross-origin or preflight
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const allowedOrigin = (process.env.APP_URL || '').trim();
+  if (allowedOrigin && req.headers.origin === allowedOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
@@ -17,45 +43,72 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const body = req.body || {};
-    const name = body.name;
-    const email = body.email;
-    const message = body.message;
+    const rawName = typeof body.name === 'string' ? body.name.trim() : '';
+    const rawEmail = typeof body.email === 'string' ? body.email.trim() : '';
+    const rawMessage = typeof body.message === 'string' ? body.message.trim() : '';
 
-    if (!email || !name) {
-      return res.status(400).json({ error: "Name and email are required." });
+    if (!rawName || !rawEmail || !rawMessage) {
+      return res.status(400).json({ error: 'Name, email, and message are required.' });
+    }
+    if (rawName.length > 100 || rawMessage.length > 5000 || !isValidEmail(rawEmail)) {
+      return res.status(400).json({ error: 'Invalid contact form input.' });
     }
 
-    const smtpUser = process.env.SMTP_USER;
-    const smtpPass = process.env.SMTP_PASS;
-    const notificationRecipient = process.env.NOTIFICATION_EMAIL || smtpUser;
+    const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
+    const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+
+    if (supabaseUrl && serviceKey && !supabaseUrl.includes('placeholder')) {
+      await fetch(`${supabaseUrl}/rest/v1/contacts`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          name: rawName,
+          email: rawEmail,
+          message: rawMessage,
+          created_at: new Date().toISOString(),
+        }),
+      });
+    }
+
+    const smtpUser = (process.env.SMTP_USER || '').trim();
+    const smtpPass = (process.env.SMTP_PASS || '').trim();
+    const notificationRecipient = (process.env.NOTIFICATION_EMAIL || smtpUser).trim();
 
     if (!smtpUser || !smtpPass) {
-      console.error("Missing SMTP credentials");
-      return res.status(500).json({ error: "Server email configuration is missing." });
+      console.error('Missing SMTP credentials');
+      return res.status(500).json({ error: 'Server email configuration is missing.' });
     }
 
-    // Configure SMTP transport with Gmail
     const createTransport = nodemailer.createTransport || (nodemailer as any).default?.createTransport;
-    
     if (!createTransport) {
-      return res.status(500).json({ error: "Failed to initialize nodemailer transport." });
+      return res.status(500).json({ error: 'Failed to initialize nodemailer transport.' });
     }
 
     const transporter = createTransport({
-      service: "gmail",
+      service: 'gmail',
       auth: {
         user: smtpUser,
         pass: smtpPass,
       },
     });
 
+    const safeSubjectName = stripHeaderControls(rawName).slice(0, 80);
+    const safeEmail = stripHeaderControls(rawEmail);
+    const htmlName = escapeHtml(rawName);
+    const htmlEmail = escapeHtml(safeEmail);
+    const htmlMessage = escapeHtml(rawMessage);
     const timestamp = new Date().toUTCString();
 
     const mailOptions = {
       from: `"Gowtham Portfolio" <${smtpUser}>`,
-      to: `${notificationRecipient}, ${smtpUser}`,
-      replyTo: email,
-      subject: `New Portfolio Message from ${name}`,
+      to: notificationRecipient === smtpUser ? smtpUser : `${notificationRecipient}, ${smtpUser}`,
+      replyTo: safeEmail,
+      subject: `New Portfolio Message from ${safeSubjectName}`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -81,21 +134,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           <div class="container">
             <div class="header">
               <h2>New Portfolio Inquiry</h2>
-              <p>Received on ${timestamp}</p>
+              <p>Received on ${escapeHtml(timestamp)}</p>
             </div>
             <div class="body">
               <div class="detail-row">
                 <div class="label">Sender Name</div>
-                <div class="value">${name}</div>
+                <div class="value">${htmlName}</div>
               </div>
               <div class="detail-row">
                 <div class="label">Email Address</div>
-                <div class="value"><a href="mailto:${email}">${email}</a></div>
+                <div class="value"><a href="mailto:${encodeURIComponent(safeEmail)}">${htmlEmail}</a></div>
               </div>
-              <div class="detail-row" style="margin-top: 24px;">
+              <div class="detail-row" style="margin-top: 20px;">
                 <div class="label">Message Content</div>
                 <div class="message-box">
-                  <p class="message-text">${message}</p>
+                  <p class="message-text">${htmlMessage}</p>
                 </div>
               </div>
             </div>
@@ -106,14 +159,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         </body>
         </html>
       `,
-      text: `Name: ${name}\nEmail: ${email}\nMessage: ${message}`,
+      text: `Name: ${rawName}\nEmail: ${safeEmail}\nMessage: ${rawMessage}`,
     };
 
     await transporter.sendMail(mailOptions);
-    return res.status(200).json({ success: true, message: "Email sent successfully." });
-
+    return res.status(200).json({ success: true, message: 'Email sent successfully.' });
   } catch (err: any) {
-    console.error("SMTP Delivery Error:", err);
-    return res.status(500).json({ error: "Failed to dispatch email", details: err?.message || String(err) });
+    console.error('SMTP Delivery Error:', err);
+    return res.status(500).json({ error: 'Failed to dispatch email.' });
   }
 }

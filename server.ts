@@ -1,14 +1,245 @@
-import express from "express";
+import express, { Request, Response, NextFunction } from "express";
 import path from "path";
+import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import nodemailer from "nodemailer";
+
+const SESSION_SECRET =
+  process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString("hex");
+
+// In-memory preview fallbacks when Supabase/SMTP secrets are not yet configured
+let memoryClaimedAdminHash: string | null = null;
+let memoryPortfolioContent: Record<string, any> | null = null;
+let memoryVisitCount = 1000;
+const memoryContacts: Array<{
+  id: string;
+  name: string;
+  email: string;
+  message: string;
+  created_at: string;
+}> = [];
+
+const revokedTokenJtis = new Set<string>();
+
+// Simple sliding-window in-memory rate limiter
+const rateBuckets = new Map<string, number[]>();
+function isRateLimited(key: string, maxHits: number, windowMs: number): boolean {
+  const now = Date.now();
+  const hits = (rateBuckets.get(key) || []).filter((ts) => now - ts < windowMs);
+  if (hits.length >= maxHits) {
+    rateBuckets.set(key, hits);
+    return true;
+  }
+  hits.push(now);
+  rateBuckets.set(key, hits);
+  return false;
+}
+
+function getSupabaseServerConfig() {
+  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").trim();
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  const anonKey = (process.env.VITE_SUPABASE_ANON_KEY || "").trim();
+  const isUrlValid =
+    url.length > 0 && !url.includes("placeholder.supabase.co");
+  return {
+    url: isUrlValid ? url : "",
+    serviceKey,
+    anonKey,
+    hasServiceRole: isUrlValid && serviceKey.length > 0 && serviceKey !== "placeholder",
+    hasPublicRead: isUrlValid && (serviceKey.length > 0 || (anonKey.length > 0 && anonKey !== "placeholder")),
+  };
+}
+
+function hashPasscode(passcode: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(passcode, salt, 64).toString("hex");
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPasscodeHash(passcode: string, stored: string): boolean {
+  if (!stored || !stored.startsWith("scrypt:")) return false;
+  const parts = stored.split(":");
+  if (parts.length !== 3) return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(passcode, salt, 64);
+    const expected = Buffer.from(expectedHex, "hex");
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function timingSafeComparePlain(submitted: string, expected: string): boolean {
+  const a = crypto.createHash("sha256").update(submitted, "utf8").digest();
+  const b = crypto.createHash("sha256").update(expected, "utf8").digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function issueAdminToken(): string {
+  const now = Date.now();
+  const payload = {
+    role: "admin",
+    iat: now,
+    exp: now + 4 * 60 * 60 * 1000, // 4 hours
+    jti: crypto.randomUUID(),
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sigB64 = crypto
+    .createHmac("sha256", SESSION_SECRET)
+    .update(payloadB64)
+    .digest("base64url");
+  return `${payloadB64}.${sigB64}`;
+}
+
+function verifyAdminToken(authHeader?: string): { valid: boolean; jti?: string } {
+  if (!authHeader || typeof authHeader !== "string") return { valid: false };
+  const match = authHeader.match(/^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/);
+  if (!match) return { valid: false };
+  const token = match[1];
+  const [payloadB64, sigB64] = token.split(".");
+  if (!payloadB64 || !sigB64) return { valid: false };
+
+  const expectedSig = crypto
+    .createHmac("sha256", SESSION_SECRET)
+    .update(payloadB64)
+    .digest("base64url");
+  const sigBuf = Buffer.from(sigB64, "utf8");
+  const expBuf = Buffer.from(expectedSig, "utf8");
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return { valid: false };
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    if (
+      parsed?.role !== "admin" ||
+      typeof parsed?.exp !== "number" ||
+      parsed.exp <= Date.now() ||
+      typeof parsed?.jti !== "string" ||
+      revokedTokenJtis.has(parsed.jti)
+    ) {
+      return { valid: false };
+    }
+    return { valid: true, jti: parsed.jti };
+  } catch {
+    return { valid: false };
+  }
+}
+
+function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
+  const verification = verifyAdminToken(req.headers.authorization);
+  if (!verification.valid) {
+    return res.status(401).json({ error: "Unauthorized: valid admin session required." });
+  }
+  (req as any).adminJti = verification.jti;
+  next();
+}
+
+async function getStoredAdminHash(): Promise<string | null> {
+  const cfg = getSupabaseServerConfig();
+  if (cfg.hasServiceRole) {
+    try {
+      const response = await fetch(
+        `${cfg.url}/rest/v1/admin_auth?id=eq.admin&select=password`,
+        {
+          headers: {
+            apikey: cfg.serviceKey,
+            Authorization: `Bearer ${cfg.serviceKey}`,
+          },
+        }
+      );
+      if (response.ok) {
+        const rows = await response.json();
+        const stored = rows?.[0]?.password;
+        if (typeof stored === "string" && stored.startsWith("scrypt:")) {
+          return stored;
+        }
+      }
+    } catch (err) {
+      console.error("Failed reading admin_auth from Supabase:", err);
+    }
+  }
+  return memoryClaimedAdminHash;
+}
+
+async function saveClaimedAdminHash(hash: string): Promise<void> {
+  memoryClaimedAdminHash = hash;
+  const cfg = getSupabaseServerConfig();
+  if (cfg.hasServiceRole) {
+    const response = await fetch(`${cfg.url}/rest/v1/admin_auth`, {
+      method: "POST",
+      headers: {
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal",
+      },
+      body: JSON.stringify({
+        id: "admin",
+        password: hash,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+    if (!response.ok) {
+      const errText = await response.text().catch(() => "");
+      throw new Error(`Failed saving admin credentials to database (${response.status}): ${errText}`);
+    }
+  }
+}
+
+function sanitizePortfolioContent(raw: unknown): Record<string, any> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const copy: Record<string, any> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, any>)) {
+    if (k === "__proto__" || k === "constructor" || k === "prototype" || k === "_adminPassword") {
+      continue;
+    }
+    copy[k] = v;
+  }
+  return copy;
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function stripHeaderControls(str: string): string {
+  return str.replace(/[\r\n\0]+/g, " ").trim();
+}
+
+function isValidEmail(email: string): boolean {
+  return (
+    typeof email === "string" &&
+    email.length >= 3 &&
+    email.length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
+    !/[\r\n]/.test(email)
+  );
+}
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
 
-  // JSON Body Parser
-  app.use(express.json());
+  app.set("trust proxy", 1);
+
+  // Defensive security headers (omitting X-Frame-Options for AI Studio iframe preview)
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    next();
+  });
+
+  // JSON Body Parser with bounded limit
+  app.use(express.json({ limit: "8mb" }));
 
   // Health route
   app.get("/api/health", (req, res) => {
@@ -18,19 +249,19 @@ async function startServer() {
   // Supabase Keep-Alive Route (to prevent free tier pausing)
   app.get("/api/ping-db", async (req, res) => {
     try {
-      const supabaseUrl = process.env.VITE_SUPABASE_URL;
-      const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
-
-      if (!supabaseUrl || !supabaseKey) {
-        return res.status(500).json({ status: "skipped", message: "Supabase credentials not found." });
+      const cfg = getSupabaseServerConfig();
+      const key = cfg.serviceKey || cfg.anonKey;
+      if (!cfg.url || !key) {
+        return res
+          .status(500)
+          .json({ status: "skipped", message: "Supabase credentials not found." });
       }
 
-      // Make a lightweight REST request to Supabase to keep it active
-      const response = await fetch(`${supabaseUrl}/rest/v1/portfolio?select=id&limit=1`, {
+      const response = await fetch(`${cfg.url}/rest/v1/portfolio?select=id&limit=1`, {
         headers: {
-          "apikey": supabaseKey,
-          "Authorization": `Bearer ${supabaseKey}`
-        }
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+        },
       });
 
       if (!response.ok) {
@@ -44,178 +275,567 @@ async function startServer() {
     }
   });
 
-  // Internal Cron: Also ping it every 12 hours automatically (if the server stays awake)
+  // Internal Cron: Keep-alive ping every 48 hours
   setInterval(async () => {
     try {
-      const supabaseUrl = process.env.VITE_SUPABASE_URL;
-      const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
-      if (supabaseUrl && supabaseKey) {
-        await fetch(`${supabaseUrl}/rest/v1/portfolio?select=id&limit=1`, {
-          headers: { "apikey": supabaseKey, "Authorization": `Bearer ${supabaseKey}` }
+      const cfg = getSupabaseServerConfig();
+      const key = cfg.serviceKey || cfg.anonKey;
+      if (cfg.url && key) {
+        await fetch(`${cfg.url}/rest/v1/portfolio?select=id&limit=1`, {
+          headers: { apikey: key, Authorization: `Bearer ${key}` },
         });
-        console.log(`[Auto-Ping] Supabase kept alive at ${new Date().toISOString()}`);
       }
     } catch (e) {
       console.error("[Auto-Ping] Failed to ping Supabase", e);
     }
   }, 48 * 60 * 60 * 1000);
 
-  // Web Visit Counter
+  // Web Visit Counter (server-side increment)
   app.post("/api/visit", async (req, res) => {
+    const clientIp = req.ip || "unknown";
+    if (isRateLimited(`visit:${clientIp}`, 30, 60 * 1000)) {
+      return res.json({ visits: memoryVisitCount });
+    }
     try {
-      const supabaseUrl = process.env.VITE_SUPABASE_URL;
-      const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
-      if (!supabaseUrl || !supabaseKey) {
-        return res.status(500).json({ visits: 1000 });
+      const cfg = getSupabaseServerConfig();
+      if (!cfg.hasPublicRead) {
+        memoryVisitCount += 1;
+        return res.json({ visits: memoryVisitCount });
       }
 
-      // Fetch current visits
-      const response = await fetch(`${supabaseUrl}/rest/v1/portfolio?id=eq.999&select=content`, {
-        headers: { "apikey": supabaseKey, "Authorization": `Bearer ${supabaseKey}` }
-      });
-      
-      let visits = 1000;
+      const readKey = cfg.serviceKey || cfg.anonKey;
+      const response = await fetch(
+        `${cfg.url}/rest/v1/portfolio?id=eq.999&select=content`,
+        {
+          headers: { apikey: readKey, Authorization: `Bearer ${readKey}` },
+        }
+      );
+
+      let visits = memoryVisitCount;
       if (response.ok) {
         const data = await response.json();
-        if (data && data.length > 0 && data[0].content && typeof data[0].content.visits === 'number') {
+        if (
+          data &&
+          data.length > 0 &&
+          data[0].content &&
+          typeof data[0].content.visits === "number"
+        ) {
           visits = data[0].content.visits + 1;
         } else {
-          visits = 1001; // First visit since it was 1000
+          visits = 1001;
         }
+        memoryVisitCount = visits;
 
-        // Update the count in the database
-        await fetch(`${supabaseUrl}/rest/v1/portfolio?id=eq.999`, {
-          method: 'PATCH',
-          headers: { 
-            "apikey": supabaseKey, 
-            "Authorization": `Bearer ${supabaseKey}`,
-            "Content-Type": "application/json",
-            "Prefer": "return=minimal"
-          },
-          body: JSON.stringify({ content: { visits } })
-        });
+        if (cfg.hasServiceRole) {
+          await fetch(`${cfg.url}/rest/v1/portfolio`, {
+            method: "POST",
+            headers: {
+              apikey: cfg.serviceKey,
+              Authorization: `Bearer ${cfg.serviceKey}`,
+              "Content-Type": "application/json",
+              Prefer: "resolution=merge-duplicates,return=minimal",
+            },
+            body: JSON.stringify({ id: 999, content: { visits } }),
+          });
+        }
       }
 
       res.json({ visits });
     } catch (error) {
       console.error("Visit Counter Error:", error);
-      res.status(500).json({ visits: 1000 });
+      res.status(500).json({ visits: memoryVisitCount });
     }
   });
 
   app.get("/api/visit", async (req, res) => {
     try {
-      const supabaseUrl = process.env.VITE_SUPABASE_URL;
-      const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY;
-      if (!supabaseUrl || !supabaseKey) {
-        return res.json({ visits: 1000 });
+      const cfg = getSupabaseServerConfig();
+      if (!cfg.hasPublicRead) {
+        return res.json({ visits: memoryVisitCount });
       }
-      const response = await fetch(`${supabaseUrl}/rest/v1/portfolio?id=eq.999&select=content`, {
-        headers: { "apikey": supabaseKey, "Authorization": `Bearer ${supabaseKey}` }
-      });
+      const readKey = cfg.serviceKey || cfg.anonKey;
+      const response = await fetch(
+        `${cfg.url}/rest/v1/portfolio?id=eq.999&select=content`,
+        {
+          headers: { apikey: readKey, Authorization: `Bearer ${readKey}` },
+        }
+      );
       if (response.ok) {
         const data = await response.json();
-        if (data && data.length > 0 && data[0].content && typeof data[0].content.visits === 'number') {
+        if (
+          data &&
+          data.length > 0 &&
+          data[0].content &&
+          typeof data[0].content.visits === "number"
+        ) {
           return res.json({ visits: data[0].content.visits });
         }
       }
-      res.json({ visits: 1000 });
-    } catch (error) {
-      res.json({ visits: 1000 });
+      res.json({ visits: memoryVisitCount });
+    } catch {
+      res.json({ visits: memoryVisitCount });
     }
   });
 
-  // Contact form submission and direct SMTP email delivery
-  app.post("/api/contact", async (req, res) => {
+  // Public Portfolio Read (fallback / server-cached read)
+  app.get("/api/portfolio", async (req, res) => {
     try {
-      const { name, email, message } = req.body;
+      const cfg = getSupabaseServerConfig();
+      if (cfg.hasPublicRead) {
+        const readKey = cfg.serviceKey || cfg.anonKey;
+        const response = await fetch(
+          `${cfg.url}/rest/v1/portfolio?id=eq.1&select=content`,
+          {
+            headers: { apikey: readKey, Authorization: `Bearer ${readKey}` },
+          }
+        );
+        if (response.ok) {
+          const rows = await response.json();
+          const sanitized = sanitizePortfolioContent(rows?.[0]?.content);
+          if (sanitized) {
+            return res.json({ content: sanitized });
+          }
+        }
+      }
+      if (memoryPortfolioContent) {
+        return res.json({ content: memoryPortfolioContent });
+      }
+      return res.status(404).json({ error: "No portfolio content stored yet." });
+    } catch (error: any) {
+      console.error("Portfolio Read Error:", error);
+      return res.status(500).json({ error: "Failed to read portfolio content." });
+    }
+  });
 
-      if (!email || !name) {
-        return res.status(400).json({ error: "Name and email are required." });
+  // --- Admin Authentication & Claim Routes ---
+  app.get("/api/admin/status", async (req, res) => {
+    const envPasscode = (process.env.ADMIN_PASSCODE || "").trim();
+    if (envPasscode.length > 0) {
+      return res.json({ configured: true, mode: "env" });
+    }
+    const storedHash = await getStoredAdminHash();
+    if (storedHash) {
+      return res.json({ configured: true, mode: "claimed" });
+    }
+    return res.json({ configured: false, mode: "unclaimed" });
+  });
+
+  app.post("/api/admin/claim", async (req, res) => {
+    const clientIp = req.ip || "unknown";
+    if (isRateLimited(`admin_auth:${clientIp}`, 10, 15 * 60 * 1000)) {
+      return res
+        .status(429)
+        .json({ error: "Too many attempts. Please wait 15 minutes." });
+    }
+
+    try {
+      const envPasscode = (process.env.ADMIN_PASSCODE || "").trim();
+      if (envPasscode.length > 0) {
+        return res
+          .status(403)
+          .json({ error: "Admin passphrase is already configured via server secrets." });
       }
 
-      const smtpUser = process.env.SMTP_USER;
-      const smtpPass = process.env.SMTP_PASS;
-      const notificationRecipient = process.env.NOTIFICATION_EMAIL;
+      const existingHash = await getStoredAdminHash();
+      if (existingHash) {
+        return res
+          .status(403)
+          .json({ error: "Admin passphrase has already been claimed." });
+      }
 
-      // Configure SMTP transport with Gmail
-      const transporter = nodemailer.createTransport({
-        service: "gmail",
-        auth: {
-          user: smtpUser,
-          pass: smtpPass,
-        },
+      const passcode = typeof req.body?.passcode === "string" ? req.body.passcode : "";
+      if (passcode.trim().length < 8 || passcode.length > 128) {
+        return res
+          .status(400)
+          .json({ error: "Passphrase must be between 8 and 128 characters." });
+      }
+
+      const hash = hashPasscode(passcode);
+      await saveClaimedAdminHash(hash);
+
+      const token = issueAdminToken();
+      return res.json({ token, mode: "claimed" });
+    } catch (err: any) {
+      console.error("Admin claim error:", err);
+      return res
+        .status(500)
+        .json({ error: err?.message || "Failed to initialize admin passphrase." });
+    }
+  });
+
+  app.post("/api/admin/login", async (req, res) => {
+    const clientIp = req.ip || "unknown";
+    if (isRateLimited(`admin_auth:${clientIp}`, 10, 15 * 60 * 1000)) {
+      return res
+        .status(429)
+        .json({ error: "Too many login attempts. Please wait 15 minutes." });
+    }
+
+    const passcode = typeof req.body?.passcode === "string" ? req.body.passcode : "";
+    if (!passcode || passcode.length > 128) {
+      return res.status(400).json({ error: "Please enter a valid passphrase." });
+    }
+
+    const envPasscode = (process.env.ADMIN_PASSCODE || "").trim();
+    if (envPasscode.length > 0) {
+      if (!timingSafeComparePlain(passcode, envPasscode)) {
+        return res.status(401).json({ error: "Invalid passphrase." });
+      }
+      return res.json({ token: issueAdminToken(), mode: "env" });
+    }
+
+    const storedHash = await getStoredAdminHash();
+    if (!storedHash) {
+      return res.status(403).json({
+        error: "Admin passphrase not initialized yet.",
+        unclaimed: true,
       });
+    }
 
-      const timestamp = new Date().toUTCString();
+    if (!verifyPasscodeHash(passcode, storedHash)) {
+      return res.status(401).json({ error: "Invalid passphrase." });
+    }
 
-      const mailOptions = {
-        from: `"Gowtham Portfolio" <${smtpUser}>`,
-        to: `${notificationRecipient}, ${smtpUser}`,
-        replyTo: email,
-        subject: `New Portfolio Message from ${name}`,
-        html: `
-          <!DOCTYPE html>
-          <html>
-          <head>
-            <meta charset="utf-8">
-            <style>
-              body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f8fafc; margin: 0; padding: 20px; }
-              .container { max-width: 580px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
-              .header { background: #0f172a; color: #ffffff; padding: 24px 30px; }
-              .header h2 { margin: 0; font-size: 20px; font-weight: 600; }
-              .header p { margin: 4px 0 0 0; color: #94a3b8; font-size: 13px; }
-              .body { padding: 30px; }
-              .detail-row { margin-bottom: 16px; }
-              .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; margin-bottom: 4px; }
-              .value { font-size: 15px; color: #0f172a; font-weight: 500; }
-              .value a { color: #ea580c; text-decoration: none; font-weight: 600; }
-              .message-box { background: #f1f5f9; border-left: 4px solid #ea580c; border-radius: 4px; padding: 16px 20px; margin-top: 20px; }
-              .message-text { font-size: 15px; color: #334155; white-space: pre-wrap; line-height: 1.6; margin: 0; }
-              .action-button { display: inline-block; margin-top: 24px; background: #ea580c; color: #ffffff !important; text-decoration: none; font-size: 14px; font-weight: 600; padding: 10px 20px; border-radius: 6px; }
-              .footer { background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 30px; font-size: 12px; color: #94a3b8; text-align: center; }
-            </style>
-          </head>
-          <body>
-            <div class="container">
-              <div class="header">
-                <h2>New Message from Portfolio</h2>
-                <p>Received on ${timestamp}</p>
-              </div>
-              <div class="body">
-                <div class="detail-row">
-                  <div class="label">Sender Name</div>
-                  <div class="value">${name}</div>
+    return res.json({ token: issueAdminToken(), mode: "claimed" });
+  });
+
+  app.post("/api/admin/logout", requireAdminAuth, (req, res) => {
+    const jti = (req as any).adminJti;
+    if (jti) revokedTokenJtis.add(jti);
+    return res.json({ ok: true });
+  });
+
+  app.get("/api/admin/verify", requireAdminAuth, (req, res) => {
+    return res.json({ authenticated: true });
+  });
+
+  // --- Protected Admin Portfolio Write Endpoints ---
+  app.put("/api/admin/portfolio", requireAdminAuth, async (req, res) => {
+    try {
+      const sanitized = sanitizePortfolioContent(req.body?.content);
+      if (!sanitized) {
+        return res.status(400).json({ error: "Invalid portfolio payload." });
+      }
+
+      memoryPortfolioContent = sanitized;
+      const cfg = getSupabaseServerConfig();
+
+      if (cfg.url && !cfg.hasServiceRole) {
+        return res.status(500).json({
+          error:
+            "Server is missing SUPABASE_SERVICE_ROLE_KEY. Configure it in Secrets to save changes to Supabase.",
+        });
+      }
+
+      if (cfg.hasServiceRole) {
+        const response = await fetch(`${cfg.url}/rest/v1/portfolio`, {
+          method: "POST",
+          headers: {
+            apikey: cfg.serviceKey,
+            Authorization: `Bearer ${cfg.serviceKey}`,
+            "Content-Type": "application/json",
+            Prefer: "resolution=merge-duplicates,return=minimal",
+          },
+          body: JSON.stringify({
+            id: 1,
+            content: sanitized,
+            updated_at: new Date().toISOString(),
+          }),
+        });
+
+        if (!response.ok) {
+          const errText = await response.text().catch(() => "");
+          throw new Error(`Supabase write failed (${response.status}): ${errText}`);
+        }
+      }
+
+      return res.json({
+        ok: true,
+        persistedTo: cfg.hasServiceRole ? "supabase" : "memory",
+      });
+    } catch (error: any) {
+      console.error("Admin Portfolio Update Error:", error);
+      return res.status(500).json({ error: error?.message || "Failed to save portfolio." });
+    }
+  });
+
+  app.post("/api/admin/portfolio/reset", requireAdminAuth, async (req, res) => {
+    try {
+      const sanitized = sanitizePortfolioContent(req.body?.content);
+      if (!sanitized) {
+        return res.status(400).json({ error: "Invalid portfolio reset payload." });
+      }
+
+      memoryPortfolioContent = sanitized;
+      const cfg = getSupabaseServerConfig();
+
+      if (cfg.url && !cfg.hasServiceRole) {
+        return res.status(500).json({
+          error:
+            "Server is missing SUPABASE_SERVICE_ROLE_KEY. Configure it in Secrets to reset Supabase data.",
+        });
+      }
+
+      if (cfg.hasServiceRole) {
+        const response = await fetch(`${cfg.url}/rest/v1/portfolio`, {
+          method: "POST",
+          headers: {
+            apikey: cfg.serviceKey,
+            Authorization: `Bearer ${cfg.serviceKey}`,
+            "Content-Type": "application/json",
+            Prefer: "resolution=merge-duplicates,return=minimal",
+          },
+          body: JSON.stringify({
+            id: 1,
+            content: sanitized,
+            updated_at: new Date().toISOString(),
+          }),
+        });
+
+        if (!response.ok) {
+          const errText = await response.text().catch(() => "");
+          throw new Error(`Supabase reset failed (${response.status}): ${errText}`);
+        }
+      }
+
+      return res.json({
+        ok: true,
+        persistedTo: cfg.hasServiceRole ? "supabase" : "memory",
+      });
+    } catch (error: any) {
+      console.error("Admin Portfolio Reset Error:", error);
+      return res.status(500).json({ error: error?.message || "Failed to reset portfolio." });
+    }
+  });
+
+  // --- Protected Admin Contacts Inbox Endpoints ---
+  app.get("/api/admin/contacts", requireAdminAuth, async (req, res) => {
+    try {
+      const cfg = getSupabaseServerConfig();
+      if (cfg.hasServiceRole) {
+        const response = await fetch(
+          `${cfg.url}/rest/v1/contacts?select=*&order=created_at.desc`,
+          {
+            headers: {
+              apikey: cfg.serviceKey,
+              Authorization: `Bearer ${cfg.serviceKey}`,
+            },
+          }
+        );
+        if (!response.ok) {
+          const errText = await response.text().catch(() => "");
+          throw new Error(`Failed loading contacts (${response.status}): ${errText}`);
+        }
+        const records = await response.json();
+        return res.json({ contacts: Array.isArray(records) ? records : [] });
+      }
+
+      return res.json({ contacts: memoryContacts });
+    } catch (error: any) {
+      console.error("Admin Contacts Fetch Error:", error);
+      return res.status(500).json({ error: error?.message || "Failed to load contacts." });
+    }
+  });
+
+  app.delete("/api/admin/contacts/:id", requireAdminAuth, async (req, res) => {
+    const id = req.params.id;
+    if (!id || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) {
+      return res.status(400).json({ error: "Invalid contact ID." });
+    }
+
+    try {
+      const cfg = getSupabaseServerConfig();
+      if (cfg.hasServiceRole) {
+        const response = await fetch(
+          `${cfg.url}/rest/v1/contacts?id=eq.${encodeURIComponent(id)}`,
+          {
+            method: "DELETE",
+            headers: {
+              apikey: cfg.serviceKey,
+              Authorization: `Bearer ${cfg.serviceKey}`,
+              Prefer: "return=minimal",
+            },
+          }
+        );
+        if (!response.ok) {
+          const errText = await response.text().catch(() => "");
+          throw new Error(`Failed deleting contact (${response.status}): ${errText}`);
+        }
+      } else {
+        const idx = memoryContacts.findIndex((c) => c.id === id);
+        if (idx !== -1) memoryContacts.splice(idx, 1);
+      }
+
+      return res.json({ ok: true });
+    } catch (error: any) {
+      console.error("Admin Contact Delete Error:", error);
+      return res.status(500).json({ error: error?.message || "Failed to delete contact." });
+    }
+  });
+
+  // Contact form submission: validates input, stores in DB via service_role, and sends HTML-escaped SMTP email
+  app.post("/api/contact", async (req, res) => {
+    const clientIp = req.ip || "unknown";
+    if (isRateLimited(`contact:${clientIp}`, 5, 15 * 60 * 1000)) {
+      return res
+        .status(429)
+        .json({ error: "Too many messages sent. Please try again later." });
+    }
+
+    try {
+      const rawName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+      const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim() : "";
+      const rawMessage = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+
+      if (!rawName || !rawEmail || !rawMessage) {
+        return res
+          .status(400)
+          .json({ error: "Name, email, and message are required." });
+      }
+      if (rawName.length > 100 || rawMessage.length > 5000 || !isValidEmail(rawEmail)) {
+        return res.status(400).json({ error: "Invalid contact form input." });
+      }
+
+      const createdAt = new Date().toISOString();
+      const cfg = getSupabaseServerConfig();
+      let stored = false;
+
+      if (cfg.hasServiceRole) {
+        try {
+          const dbRes = await fetch(`${cfg.url}/rest/v1/contacts`, {
+            method: "POST",
+            headers: {
+              apikey: cfg.serviceKey,
+              Authorization: `Bearer ${cfg.serviceKey}`,
+              "Content-Type": "application/json",
+              Prefer: "return=minimal",
+            },
+            body: JSON.stringify({
+              name: rawName,
+              email: rawEmail,
+              message: rawMessage,
+              created_at: createdAt,
+            }),
+          });
+          stored = dbRes.ok;
+        } catch (dbErr) {
+          console.error("Failed storing contact in Supabase:", dbErr);
+        }
+      } else {
+        memoryContacts.unshift({
+          id: crypto.randomUUID(),
+          name: rawName,
+          email: rawEmail,
+          message: rawMessage,
+          created_at: createdAt,
+        });
+        stored = true;
+      }
+
+      const smtpUser = (process.env.SMTP_USER || "").trim();
+      const smtpPass = (process.env.SMTP_PASS || "").trim();
+      const notificationRecipient = (process.env.NOTIFICATION_EMAIL || smtpUser).trim();
+
+      let emailed = false;
+      if (smtpUser && smtpPass) {
+        const safeSubjectName = stripHeaderControls(rawName).slice(0, 80);
+        const safeEmail = stripHeaderControls(rawEmail);
+        const htmlName = escapeHtml(rawName);
+        const htmlEmail = escapeHtml(safeEmail);
+        const htmlMessage = escapeHtml(rawMessage);
+        const timestamp = new Date().toUTCString();
+
+        const transporter = nodemailer.createTransport({
+          service: "gmail",
+          auth: {
+            user: smtpUser,
+            pass: smtpPass,
+          },
+        });
+
+        const mailOptions = {
+          from: `"Gowtham Portfolio" <${smtpUser}>`,
+          to: notificationRecipient === smtpUser ? smtpUser : `${notificationRecipient}, ${smtpUser}`,
+          replyTo: safeEmail,
+          subject: `New Portfolio Message from ${safeSubjectName}`,
+          html: `
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta charset="utf-8">
+              <style>
+                body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f8fafc; margin: 0; padding: 20px; }
+                .container { max-width: 580px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05); }
+                .header { background: #0f172a; color: #ffffff; padding: 24px 30px; }
+                .header h2 { margin: 0; font-size: 20px; font-weight: 600; }
+                .header p { margin: 4px 0 0 0; color: #94a3b8; font-size: 13px; }
+                .body { padding: 30px; }
+                .detail-row { margin-bottom: 16px; }
+                .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; margin-bottom: 4px; }
+                .value { font-size: 15px; color: #0f172a; font-weight: 500; }
+                .value a { color: #ea580c; text-decoration: none; font-weight: 600; }
+                .message-box { background: #f1f5f9; border-left: 4px solid #ea580c; border-radius: 4px; padding: 16px 20px; margin-top: 20px; }
+                .message-text { font-size: 15px; color: #334155; white-space: pre-wrap; line-height: 1.6; margin: 0; }
+                .action-button { display: inline-block; margin-top: 24px; background: #ea580c; color: #ffffff !important; text-decoration: none; font-size: 14px; font-weight: 600; padding: 10px 20px; border-radius: 6px; }
+                .footer { background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 16px 30px; font-size: 12px; color: #94a3b8; text-align: center; }
+              </style>
+            </head>
+            <body>
+              <div class="container">
+                <div class="header">
+                  <h2>New Message from Portfolio</h2>
+                  <p>Received on ${escapeHtml(timestamp)}</p>
                 </div>
-                <div class="detail-row">
-                  <div class="label">Email Address</div>
-                  <div class="value"><a href="mailto:${email}">${email}</a></div>
-                </div>
-                <div class="detail-row" style="margin-top: 20px;">
-                  <div class="label">Message</div>
-                  <div class="message-box">
-                    <p class="message-text">${message}</p>
+                <div class="body">
+                  <div class="detail-row">
+                    <div class="label">Sender Name</div>
+                    <div class="value">${htmlName}</div>
+                  </div>
+                  <div class="detail-row">
+                    <div class="label">Email Address</div>
+                    <div class="value"><a href="mailto:${encodeURIComponent(safeEmail)}">${htmlEmail}</a></div>
+                  </div>
+                  <div class="detail-row" style="margin-top: 20px;">
+                    <div class="label">Message</div>
+                    <div class="message-box">
+                      <p class="message-text">${htmlMessage}</p>
+                    </div>
+                  </div>
+                  <div style="text-align: center;">
+                    <a href="mailto:${encodeURIComponent(safeEmail)}?subject=Re:%20Portfolio%20Inquiry" class="action-button">Reply to ${htmlName}</a>
                   </div>
                 </div>
-                <div style="text-align: center;">
-                  <a href="mailto:${email}?subject=Re:%20Portfolio%20Inquiry" class="action-button">Reply to ${name}</a>
+                <div class="footer">
+                  This email was sent from the contact form on your portfolio website.
                 </div>
               </div>
-              <div class="footer">
-                This email was sent from the contact form on your portfolio website.
-              </div>
-            </div>
-          </body>
-          </html>
-        `,
-        text: `New Portfolio Message\n\nName: ${name}\nEmail: ${email}\nDate: ${timestamp}\n\nMessage:\n${message}\n\nReply directly to: ${email}`,
-      };
+            </body>
+            </html>
+          `,
+          text: `New Portfolio Message\n\nName: ${rawName}\nEmail: ${safeEmail}\nDate: ${timestamp}\n\nMessage:\n${rawMessage}\n\nReply directly to: ${safeEmail}`,
+        };
 
-      await transporter.sendMail(mailOptions);
-      return res.json({ success: true, message: "Email sent successfully." });
+        await transporter.sendMail(mailOptions);
+        emailed = true;
+      }
+
+      if (!stored && !emailed) {
+        return res
+          .status(500)
+          .json({ error: "Contact delivery is not configured on the server." });
+      }
+
+      return res.json({
+        success: true,
+        stored,
+        emailed,
+        message: "Inquiry received successfully.",
+      });
     } catch (err: any) {
-      console.error("SMTP Delivery Error:", err);
-      return res.status(500).json({ error: "Failed to dispatch email", details: err?.message || String(err) });
+      console.error("Contact Delivery Error:", err);
+      return res
+        .status(500)
+        .json({ error: "Failed to process contact submission." });
     }
   });
 

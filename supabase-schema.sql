@@ -1,4 +1,4 @@
--- 1. Create the Portfolio Table (stores all dynamic data)
+-- 1. Create the Portfolio Table (stores public portfolio data & visit counter)
 CREATE TABLE IF NOT EXISTS portfolio (
   id integer PRIMARY KEY,
   content jsonb NOT NULL,
@@ -14,32 +14,42 @@ CREATE TABLE IF NOT EXISTS contacts (
   created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
--- 3. Create the Admin Auth Table (stores the admin panel passphrase)
+-- 3. Create the Admin Auth Table (stores ONLY server-hashed passphrases, never plaintext)
 CREATE TABLE IF NOT EXISTS admin_auth (
   id text PRIMARY KEY,
-  password text NOT NULL
+  password text NOT NULL,
+  updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
--- Insert the default admin password record
-INSERT INTO admin_auth (id, password) VALUES ('admin', 'gowthamsech1') ON CONFLICT (id) DO NOTHING;
+-- Remove any legacy plaintext passphrase rows (server will store scrypt:... hashes via service_role)
+DELETE FROM admin_auth WHERE password IS NOT NULL AND password NOT LIKE 'scrypt:%';
 
--- 4. Configure Row Level Security (RLS)
--- Enable RLS on all tables
+-- 4. Configure Strict Row Level Security (RLS)
 ALTER TABLE portfolio ENABLE ROW LEVEL SECURITY;
 ALTER TABLE contacts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE admin_auth ENABLE ROW LEVEL SECURITY;
 
--- Since the app handles its own client-side admin login, we need to allow public access via the anon key.
--- (If you want to secure this further, you would implement Supabase Auth, but this matches the current code)
+-- Drop any legacy permissive public policies
+DROP POLICY IF EXISTS "Allow public read access to portfolio" ON portfolio;
+DROP POLICY IF EXISTS "Allow public insert/update to portfolio" ON portfolio;
+DROP POLICY IF EXISTS "Allow public insert contacts" ON contacts;
+DROP POLICY IF EXISTS "Allow public read contacts" ON contacts;
+DROP POLICY IF EXISTS "Allow public delete contacts" ON contacts;
+DROP POLICY IF EXISTS "Allow public read admin_auth" ON admin_auth;
 
--- Portfolio Policies (Allow Read & Update for Admin Panel)
-CREATE POLICY "Allow public read access to portfolio" ON portfolio FOR SELECT USING (true);
-CREATE POLICY "Allow public insert/update to portfolio" ON portfolio FOR ALL USING (true);
+-- Portfolio Policies:
+-- Public visitors (anon/authenticated) may ONLY read the public portfolio row (id=1) and visit counter (id=999).
+-- All writes to portfolio MUST go through the authenticated backend using SUPABASE_SERVICE_ROLE_KEY.
+CREATE POLICY "Allow public read access to portfolio"
+  ON portfolio
+  FOR SELECT
+  TO anon, authenticated
+  USING (id IN (1, 999));
 
--- Contacts Policies (Allow Contact Form to Insert, Admin Panel to Select/Delete)
-CREATE POLICY "Allow public insert contacts" ON contacts FOR INSERT WITH CHECK (true);
-CREATE POLICY "Allow public read contacts" ON contacts FOR SELECT USING (true);
-CREATE POLICY "Allow public delete contacts" ON contacts FOR DELETE USING (true);
+-- Contacts Policies:
+-- No public SELECT, INSERT, UPDATE, or DELETE policies.
+-- Submissions and admin inbox management are handled exclusively by backend routes using SUPABASE_SERVICE_ROLE_KEY.
 
--- Admin Auth Policies (Allow Admin Panel to check passphrase)
-CREATE POLICY "Allow public read admin_auth" ON admin_auth FOR SELECT USING (true);
+-- Admin Auth Policies:
+-- No public policies at all. Completely unreadable and unwritable by anon/authenticated roles.
+-- Only backend routes using SUPABASE_SERVICE_ROLE_KEY can read or initialize the scrypt passphrase hash.

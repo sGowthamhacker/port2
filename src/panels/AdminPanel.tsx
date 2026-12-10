@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { useHistoryModal } from '../hooks/useHistoryModal';
 import { useData } from '../context/DataContext';
-import { supabase } from '../supabase';
 import * as defaultData from '../data';
 import { 
   Copy, 
@@ -183,7 +182,10 @@ function parseYamlValue(val: string): any {
 export function AdminPanel() {
   const { data, updateData, resetData } = useData();
   const [isAuth, setIsAuth] = useState(false);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [authMode, setAuthMode] = useState<'loading' | 'unclaimed' | 'login'>('loading');
   const [pwd, setPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
   const [authErr, setAuthErr] = useState('');
 
   const [localData, setLocalData] = useState(data);
@@ -249,18 +251,44 @@ export function AdminPanel() {
     scrollContainerRef.current.scrollLeft = scrollLeft - walk;
   };
 
-  const fetchContacts = async () => {
+  useEffect(() => {
+    let active = true;
+    const checkStatus = async () => {
+      try {
+        const res = await fetch('/api/admin/status');
+        if (res.ok) {
+          const json = await res.json();
+          if (active) {
+            setAuthMode(json.configured ? 'login' : 'unclaimed');
+            return;
+          }
+        }
+      } catch {
+        // Fallback to login prompt on network error
+      }
+      if (active) setAuthMode('login');
+    };
+    checkStatus();
+    return () => { active = false; };
+  }, []);
+
+  const fetchContacts = async (tokenOverride?: string) => {
+    const token = tokenOverride || adminToken;
+    if (!token) return;
     setIsLoadingContacts(true);
     try {
-      const { data: records, error } = await supabase
-        .from('contacts')
-        .select('*')
-        .order('created_at', { ascending: false });
-      
-      if (error) {
-        console.warn('Error fetching contacts:', error);
-      } else {
-        setContactsList(records || []);
+      const res = await fetch('/api/admin/contacts', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.status === 401) {
+        setIsAuth(false);
+        setAdminToken(null);
+        setAuthErr('ERR: Session expired. Please sign in again.');
+        return;
+      }
+      if (res.ok) {
+        const json = await res.json();
+        setContactsList(Array.isArray(json.contacts) ? json.contacts : []);
       }
     } catch (err) {
       console.warn('Contacts fetch error:', err);
@@ -270,10 +298,15 @@ export function AdminPanel() {
   };
 
   const handleDeleteContact = async (id: string) => {
+    if (!adminToken) return;
     try {
-      const { error } = await supabase.from('contacts').delete().eq('id', id);
-      if (error) {
-        console.warn('Error deleting contact:', error);
+      const res = await fetch(`/api/admin/contacts/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` }
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        customAlert('Delete Error', errJson.error || 'Failed to delete inquiry.');
         return;
       }
       setContactsList((prev) => prev.filter((c) => c.id !== id));
@@ -286,10 +319,10 @@ export function AdminPanel() {
   };
 
   useEffect(() => {
-    if (isAuth) {
-      fetchContacts();
+    if (isAuth && adminToken) {
+      fetchContacts(adminToken);
     }
-  }, [isAuth]);
+  }, [isAuth, adminToken]);
 
   // Keep localData in sync if external data context changes and we haven't modified it
   useEffect(() => {
@@ -350,81 +383,102 @@ export function AdminPanel() {
 
   const [loadingAuth, setLoadingAuth] = useState(false);
 
-  const handleLogin = async (e?: React.FormEvent) => {
+  const handleClaim = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!pwd.trim()) {
-      setAuthErr('ERR: Please enter password');
+    if (pwd.trim().length < 8) {
+      setAuthErr('ERR: Passphrase must be at least 8 characters');
+      return;
+    }
+    if (pwd !== confirmPwd) {
+      setAuthErr('ERR: Passphrases do not match');
       return;
     }
     setLoadingAuth(true);
     setAuthErr('');
 
     try {
-      // 1. Check from database admin_auth / portfolio table
-      const { data: authRow, error } = await supabase
-        .from('admin_auth')
-        .select('password')
-        .eq('id', 'admin')
-        .single();
-
-      if (!error && authRow && authRow.password) {
-        if (authRow.password === pwd) {
-          setIsAuth(true);
-          setAuthErr('');
-          setLoadingAuth(false);
-          return;
-        } else {
-          setAuthErr('ERR: Invalid Passphrase');
-          setLoadingAuth(false);
-          return;
-        }
+      const res = await fetch('/api/admin/claim', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: pwd })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.token) {
+        setAuthErr(`ERR: ${json.error || 'Failed to set admin passphrase'}`);
+        return;
       }
-
-      // 2. Fallback check from database portfolio metadata or secure DB RPC if configured
-      const { data: portRow } = await supabase
-        .from('portfolio')
-        .select('content')
-        .eq('id', 1)
-        .single();
-
-      const dbPass = portRow?.content?._adminPassword;
-      if (dbPass) {
-        if (dbPass === pwd) {
-          setIsAuth(true);
-          setAuthErr('');
-          setLoadingAuth(false);
-          return;
-        } else {
-          setAuthErr('ERR: Invalid Passphrase');
-          setLoadingAuth(false);
-          return;
-        }
-      }
-
-      // 3. Fallback to updated credential if DB table is initializing
-      if (pwd === 'gowthamsech1') {
-        setIsAuth(true);
-        setAuthErr('');
-      } else {
-        setAuthErr('ERR: Invalid Passphrase');
-      }
-    } catch (err: any) {
-      if (pwd === 'gowthamsech1') {
-        setIsAuth(true);
-        setAuthErr('');
-      } else {
-        setAuthErr('ERR: Invalid Passphrase');
-      }
+      setAdminToken(json.token);
+      setIsAuth(true);
+      setPwd('');
+      setConfirmPwd('');
+      setAuthErr('');
+    } catch {
+      setAuthErr('ERR: Network error while claiming admin access');
     } finally {
       setLoadingAuth(false);
     }
+  };
+
+  const handleLogin = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!pwd.trim()) {
+      setAuthErr('ERR: Please enter passphrase');
+      return;
+    }
+    setLoadingAuth(true);
+    setAuthErr('');
+
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: pwd })
+      });
+      const json = await res.json().catch(() => ({}));
+      if (json.unclaimed) {
+        setAuthMode('unclaimed');
+        setAuthErr('');
+        return;
+      }
+      if (!res.ok || !json.token) {
+        setAuthErr(`ERR: ${json.error || 'Invalid Passphrase'}`);
+        return;
+      }
+      setAdminToken(json.token);
+      setIsAuth(true);
+      setPwd('');
+      setAuthErr('');
+    } catch {
+      setAuthErr('ERR: Network error during authentication');
+    } finally {
+      setLoadingAuth(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (adminToken) {
+      try {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}` }
+        });
+      } catch {
+        // Ignore network errors on logout
+      }
+    }
+    setAdminToken(null);
+    setIsAuth(false);
+    setContactsList([]);
+    setSelectedMessage(null);
+    setPwd('');
+    setAuthErr('');
   };
 
   const handleSave = async () => {
     setSaveStatus('saving');
     try {
       const dataToSave = activeTab === 'advanced' ? JSON.parse(jsonText) : localData;
-      await updateData(dataToSave);
+      await updateData(dataToSave, adminToken || undefined);
       if (activeTab === 'advanced') setLocalData(dataToSave);
       setSaveStatus('success');
       setTimeout(() => setSaveStatus('idle'), 2500);
@@ -437,7 +491,7 @@ export function AdminPanel() {
   const handleResetAllData = async () => {
     setResetStatus('resetting');
     try {
-      await resetData();
+      await resetData(adminToken || undefined);
       setLocalData(defaultData);
       setJsonText(JSON.stringify(defaultData, null, 2));
       setResetStatus('success');
@@ -460,16 +514,14 @@ export function AdminPanel() {
     }
     newData[category] = updatedArray;
     setLocalData(newData);
-    // Real-time synchronization: sync with global context & local storage
-    updateData(newData).catch(() => {});
+    updateData(newData, adminToken || undefined).catch(() => {});
   };
 
   const handleObjectChange = (category: string, field: string, value: any) => {
     const newData = { ...localData } as any;
     newData[category] = { ...(newData[category] || {}), [field]: value };
     setLocalData(newData);
-    // Real-time synchronization: sync with global context & local storage
-    updateData(newData).catch(() => {});
+    updateData(newData, adminToken || undefined).catch(() => {});
   };
 
   const handleAddItem = (category: string, template: any) => {
@@ -477,7 +529,7 @@ export function AdminPanel() {
     const currentList = newData[category] || [];
     newData[category] = [JSON.parse(JSON.stringify(template)), ...currentList];
     setLocalData(newData);
-    updateData(newData).catch(() => {});
+    updateData(newData, adminToken || undefined).catch(() => {});
   };
 
   const handleRemoveItem = (category: string, index: number) => {
@@ -485,7 +537,7 @@ export function AdminPanel() {
       const newData = { ...localData } as any;
       newData[category] = (newData[category] || []).filter((_: any, i: number) => i !== index);
       setLocalData(newData);
-      updateData(newData).catch(() => {});
+      updateData(newData, adminToken || undefined).catch(() => {});
     });
   };
 
@@ -507,7 +559,7 @@ export function AdminPanel() {
     
     newData[category] = array;
     setLocalData(newData);
-    updateData(newData).catch(() => {});
+    updateData(newData, adminToken || undefined).catch(() => {});
   };
 
   const tabCategoryMap: Record<string, string[]> = {
@@ -529,7 +581,7 @@ export function AdminPanel() {
       const newData = { ...localData } as any;
       newData[category] = JSON.parse(JSON.stringify((defaultData as any)[category] || []));
       setLocalData(newData);
-      updateData(newData).catch(() => {});
+      updateData(newData, adminToken || undefined).catch(() => {});
     });
   };
 
@@ -546,7 +598,7 @@ export function AdminPanel() {
         newData[category] = blankObj;
       }
       setLocalData(newData);
-      updateData(newData).catch(() => {});
+      updateData(newData, adminToken || undefined).catch(() => {});
     });
   };
 
@@ -559,7 +611,7 @@ export function AdminPanel() {
         newData[c] = JSON.parse(JSON.stringify((defaultData as any)[c] || []));
       });
       setLocalData(newData);
-      updateData(newData).catch(() => {});
+      updateData(newData, adminToken || undefined).catch(() => {});
     });
   };
 
@@ -580,7 +632,7 @@ export function AdminPanel() {
         }
       });
       setLocalData(newData);
-      updateData(newData).catch(() => {});
+      updateData(newData, adminToken || undefined).catch(() => {});
     });
   };
 
@@ -1159,6 +1211,63 @@ export function AdminPanel() {
   };
 
   if (!isAuth) {
+    if (authMode === 'loading') {
+      return (
+        <div className="w-full h-[calc(100vh-100px)] flex items-center justify-center p-6 font-mono text-xs text-zinc-400">
+          Checking server authentication status...
+        </div>
+      );
+    }
+
+    if (authMode === 'unclaimed') {
+      return (
+        <div className="w-full h-[calc(100vh-100px)] flex items-center justify-center p-6">
+          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="w-full max-w-sm bg-zinc-900 border border-orange-500/40 rounded-lg p-6 shadow-2xl">
+            <div className="font-mono text-[11px] text-orange-400 tracking-[1.5px] uppercase mb-4 flex gap-2 items-center">
+              <Lock size={13} className="text-orange-400" />
+              <span>First-Run Admin Setup</span>
+            </div>
+            <h2 className="text-xl font-sans font-semibold mb-2 text-zinc-100">Claim Admin Passphrase</h2>
+            <p className="text-xs text-zinc-400 font-body mb-5">
+              Set an initial administrative passphrase (minimum 8 characters). It will be hashed on the server using scrypt, or you can configure <code className="text-orange-300">ADMIN_PASSCODE</code> in Secrets.
+            </p>
+            <form onSubmit={handleClaim}>
+              <div className="mb-3">
+                <label className="block text-[10px] text-zinc-500 uppercase tracking-widest mb-1.5 font-mono">New Passphrase</label>
+                <input
+                  type="password"
+                  autoFocus
+                  value={pwd}
+                  onChange={(e) => setPwd(e.target.value)}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded p-2.5 text-sm font-mono text-zinc-200 focus:border-orange-500 outline-none"
+                  placeholder="Minimum 8 characters..."
+                />
+              </div>
+              <div className="mb-5">
+                <label className="block text-[10px] text-zinc-500 uppercase tracking-widest mb-1.5 font-mono">Confirm Passphrase</label>
+                <input
+                  type="password"
+                  value={confirmPwd}
+                  onChange={(e) => setConfirmPwd(e.target.value)}
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded p-2.5 text-sm font-mono text-zinc-200 focus:border-orange-500 outline-none"
+                  placeholder="Re-enter passphrase..."
+                />
+                {authErr && <div className="text-red-400 text-xs font-mono mt-2">{authErr}</div>}
+              </div>
+              <button
+                type="submit"
+                disabled={loadingAuth}
+                className="w-full bg-orange-500 text-zinc-950 font-bold font-mono text-xs py-2.5 rounded hover:bg-orange-400 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+              >
+                <Lock size={13} />
+                <span>{loadingAuth ? 'INITIALIZING...' : 'CLAIM & UNLOCK PANEL'}</span>
+              </button>
+            </form>
+          </motion.div>
+        </div>
+      );
+    }
+
     return (
       <div className="w-full h-[calc(100vh-100px)] flex items-center justify-center p-6">
         <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="w-full max-w-sm bg-zinc-900 border border-zinc-800 rounded-lg p-6 shadow-2xl">
@@ -1344,7 +1453,7 @@ export function AdminPanel() {
                   const importedPosts = JSON.parse(JSON.stringify(defaultData.posts));
                   const newData = { ...localData, posts: importedPosts };
                   setLocalData(newData);
-                  updateData(newData).catch(() => {});
+                  updateData(newData, adminToken || undefined).catch(() => {});
                 }}
                 className="px-3.5 py-1.5 rounded bg-orange-500 hover:bg-orange-400 text-zinc-950 font-mono text-xs font-bold transition-colors flex items-center gap-1.5 shrink-0 shadow-md"
               >
@@ -1388,7 +1497,7 @@ export function AdminPanel() {
               </div>
               <button
                 type="button"
-                onClick={fetchContacts}
+                onClick={() => fetchContacts()}
                 disabled={isLoadingContacts}
                 className="px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 font-mono text-xs text-zinc-300 flex items-center gap-1.5 transition-colors cursor-pointer"
               >
@@ -1669,6 +1778,16 @@ export function AdminPanel() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="font-mono text-xs font-semibold px-3.5 py-2.5 rounded border border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition-all flex items-center gap-1.5 cursor-pointer"
+            title="Lock admin panel and revoke session"
+          >
+            <Lock size={13} />
+            <span>Lock Panel</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setShowResetModal(true)}

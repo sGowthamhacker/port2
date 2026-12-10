@@ -3,10 +3,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import ReactMarkdown from 'react-markdown';
 import { Folder, FolderOpen, ChevronDown, Linkedin, Github, Twitter, Instagram, MessageCircle, Lock, Network, Activity, ShieldCheck } from 'lucide-react';
 import { useData } from '../context/DataContext';
-import { supabase } from '../supabase';
 import { Signature } from '../components/Signature';
 import { DocumentViewer } from '../components/DocumentViewer';
 import { useHistoryModal } from '../hooks/useHistoryModal';
+import { getSafeHttpUrl, getSafeMediaUrl } from '../utils/url';
 
 export const Eyebrow = ({ children }: { children: React.ReactNode }) => (
   <div className="font-mono text-[11px] text-orange-400 tracking-[1.5px] uppercase mb-4 flex gap-2">
@@ -135,10 +135,10 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
       <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 mt-2 w-full items-start">
         <div className="w-full lg:flex-1">
           <div className="flex flex-row items-center gap-4 sm:gap-6 mb-6">
-            {dashboardInfo.avatarUrl && (
+            {getSafeMediaUrl(dashboardInfo.avatarUrl) && (
               <div className="relative w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 shrink-0">
                 <img 
-                  src={dashboardInfo.avatarUrl} 
+                  src={getSafeMediaUrl(dashboardInfo.avatarUrl)!} 
                   alt="Profile" 
                   className="w-full h-full object-cover rounded-2xl border border-zinc-800 shadow-xl hover:border-zinc-600 transition-colors duration-300"
                   referrerPolicy="no-referrer"
@@ -206,9 +206,9 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
             <span className="text-[#38bdf8] font-semibold">Location:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.location}</span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Availability:</span> <span className="text-zinc-100 font-medium">{dashboardInfo.availability}</span>{'\n'}
             <span className="text-[#38bdf8] font-semibold">Resume:</span> <span className="text-zinc-100 font-medium break-all relative group/resume inline-flex items-center gap-2">
-              {dashboardInfo.resume?.startsWith('data:') || dashboardInfo.resume?.startsWith('http') ? (
+              {getSafeMediaUrl(dashboardInfo.resume, { allowDataPdf: true }) ? (
                 <>
-                  <a href={dashboardInfo.resume} download="Gowtham_Resume" className="text-orange-400 hover:text-orange-300 underline decoration-orange-500/30 underline-offset-2 transition-colors inline-block break-all">
+                  <a href={getSafeMediaUrl(dashboardInfo.resume, { allowDataPdf: true })!} download="Gowtham_Resume" className="text-orange-400 hover:text-orange-300 underline decoration-orange-500/30 underline-offset-2 transition-colors inline-block break-all">
                     [Download]
                   </a>
                   <button 
@@ -327,13 +327,15 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <a 
-                    href={dashboardInfo.resume} 
-                    download="Gowtham_Resume" 
-                    className="px-3 py-1.5 bg-orange-500 hover:bg-orange-400 text-zinc-950 font-mono text-xs font-bold rounded transition-colors"
-                  >
-                    Download
-                  </a>
+                  {getSafeMediaUrl(dashboardInfo.resume, { allowDataPdf: true }) && (
+                    <a 
+                      href={getSafeMediaUrl(dashboardInfo.resume, { allowDataPdf: true })!} 
+                      download="Gowtham_Resume" 
+                      className="px-3 py-1.5 bg-orange-500 hover:bg-orange-400 text-zinc-950 font-mono text-xs font-bold rounded transition-colors"
+                    >
+                      Download
+                    </a>
+                  )}
                   <button 
                     onClick={() => setViewResumeModalOpen(false)}
                     className="p-2 text-zinc-400 hover:text-white transition-colors"
@@ -343,8 +345,8 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
                 </div>
               </div>
               <div className="flex-1 w-full bg-zinc-900/50 p-2 sm:p-4 overflow-hidden">
-                {dashboardInfo.resume?.startsWith('data:image') || dashboardInfo.resume?.match(/\.(jpg|jpeg|png|gif|webp)$/i) ? (
-                  <img src={dashboardInfo.resume} alt="Resume" className="w-full h-full object-contain force-white-bg rounded" />
+                {getSafeMediaUrl(dashboardInfo.resume) && (dashboardInfo.resume?.startsWith('data:image') || dashboardInfo.resume?.match(/\.(jpg|jpeg|png|gif|webp)(\?|$)/i)) ? (
+                  <img src={getSafeMediaUrl(dashboardInfo.resume)!} alt="Resume" className="w-full h-full object-contain force-white-bg rounded" />
                 ) : (
                   <DocumentViewer url={dashboardInfo.resume || ''} />
                 )}
@@ -1012,21 +1014,6 @@ export function Contact() {
     };
 
     try {
-      // 1. Store in Supabase database ('contacts' / 'messages' or 'inquiries' table)
-      try {
-        await supabase.from('contacts').insert([
-          {
-            name: submissionPayload.name,
-            email: submissionPayload.email,
-            message: submissionPayload.message,
-            created_at: submissionPayload.timestamp
-          }
-        ]);
-      } catch (dbErr) {
-        console.warn('Database logging attempt handled:', dbErr);
-      }
-
-      // 2. Dispatch full email via backend SMTP endpoint
       const response = await fetch('/api/contact', {
         method: 'POST',
         headers: {
@@ -1039,12 +1026,12 @@ export function Contact() {
         setStatus('202 Accepted');
       } else {
         const resJson = await response.json().catch(() => ({}));
-        console.warn('API error:', resJson);
-        setStatus('202 Accepted'); // Keep UX responsive even if background queue handles retry
+        setStatus('error');
+        setErrorMessage(resJson.error || 'Failed to send inquiry. Please try again.');
       }
-    } catch (err: any) {
-      console.error('Submission error:', err);
-      setStatus('202 Accepted');
+    } catch {
+      setStatus('error');
+      setErrorMessage('Network error while submitting inquiry. Please try again.');
     }
   };
 
@@ -1146,9 +1133,19 @@ export function Contact() {
           </form>
           
           <div className="mt-5 pt-3 border-t border-zinc-800/50 space-y-2 font-mono text-xs">
-            {(socialLinks || []).map((social, i) => (
-              <div key={i} className="flex justify-between items-center pb-2 border-b border-zinc-800/50"><span className="text-zinc-500">{social.platform}</span><a href={social.url.startsWith('http') ? social.url : `https://${social.url}`} target="_blank" rel="noopener noreferrer" className="text-zinc-200 hover:text-orange-400 transition-colors truncate max-w-[200px] sm:max-w-none text-right">{social.url}</a></div>
-            ))}
+            {(socialLinks || []).map((social, i) => {
+              const safeUrl = getSafeHttpUrl(social.url);
+              return (
+                <div key={i} className="flex justify-between items-center pb-2 border-b border-zinc-800/50">
+                  <span className="text-zinc-500">{social.platform}</span>
+                  {safeUrl ? (
+                    <a href={safeUrl} target="_blank" rel="noopener noreferrer" className="text-zinc-200 hover:text-orange-400 transition-colors truncate max-w-[200px] sm:max-w-none text-right">{social.url}</a>
+                  ) : (
+                    <span className="text-zinc-400 truncate max-w-[200px] sm:max-w-none text-right">{social.url}</span>
+                  )}
+                </div>
+              );
+            })}
             <div className="flex justify-between items-center"><span className="text-zinc-500">Email</span><a href={`mailto:${contactInfo.email}`} className="text-zinc-200 hover:text-orange-400 transition-colors truncate max-w-[200px] sm:max-w-none text-right">{contactInfo.email}</a></div>
           </div>
         </div>
