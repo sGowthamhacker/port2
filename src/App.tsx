@@ -233,7 +233,9 @@ export default function App() {
       ) {
         return true;
       }
-      if (targetEl?.closest('.status-bar-scroll')) return true;
+      if (targetEl?.closest('.status-bar-scroll') || targetEl?.closest('[data-keychain-interactive]')) {
+        return true;
+      }
       return false;
     };
 

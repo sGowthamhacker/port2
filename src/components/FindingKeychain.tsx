@@ -511,6 +511,14 @@ export const FindingKeychain = memo(function FindingKeychain({
     e.preventDefault();
     e.stopPropagation();
 
+    const captureTarget = e.currentTarget as HTMLElement | null;
+    const pointerId = e.pointerId;
+    try {
+      captureTarget?.setPointerCapture?.(pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable for synthetic events
+    }
+
     const ptrStart = toPortalCoords(e.clientX, e.clientY);
     const anchorPt = getAnchorPortalPos();
     const ax = anchorPt ? anchorPt.x : ptrStart.x;
@@ -522,7 +530,10 @@ export const FindingKeychain = memo(function FindingKeychain({
     const len = Math.max(22, p.currentLength + p.stretch);
     const ringX = ax + Math.sin(rad) * len;
     const ringY = ay + Math.cos(rad) * len + 4;
-    grabOffsetRef.current = { x: ptrStart.x - ringX, y: ptrStart.y - ringY };
+    grabOffsetRef.current = {
+      x: Math.max(-18, Math.min(18, ptrStart.x - ringX)),
+      y: Math.max(-16, Math.min(54, ptrStart.y - ringY)),
+    };
 
     downClientRef.current = { x: e.clientX, y: e.clientY };
     downRopeRef.current = { rad, len };
@@ -545,12 +556,14 @@ export const FindingKeychain = memo(function FindingKeychain({
 
     const startX = e.clientX;
     const startY = e.clientY;
+    const dragThreshold = e.pointerType === 'touch' ? 4 : 7;
     let hasDragged = false;
 
     const handlePointerMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId && e.pointerType === 'touch') return;
       lastClientRef.current = { x: moveEvent.clientX, y: moveEvent.clientY };
       const dist = Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY);
-      if (!hasDragged && dist >= 7) {
+      if (!hasDragged && dist >= dragThreshold) {
         hasDragged = true;
         needsPortalSyncRef.current = true;
         playKeychainPickupSound();
@@ -583,12 +596,19 @@ export const FindingKeychain = memo(function FindingKeychain({
     };
 
     const handleTouchMovePrevent = (touchEvent: TouchEvent) => {
-      if (hasDragged && touchEvent.cancelable) {
+      if (touchEvent.cancelable) {
         touchEvent.preventDefault();
       }
     };
 
     const cleanup = () => {
+      try {
+        if (captureTarget?.hasPointerCapture?.(pointerId)) {
+          captureTarget.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
@@ -596,6 +616,7 @@ export const FindingKeychain = memo(function FindingKeychain({
     };
 
     const handlePointerUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointerId && e.pointerType === 'touch') return;
       cleanup();
 
       if (!hasDragged) {
@@ -639,7 +660,10 @@ export const FindingKeychain = memo(function FindingKeychain({
 
   return (
     <>
-      <div className="absolute top-0 right-3 sm:right-8 z-30 flex flex-col items-end select-none pointer-events-auto">
+      <div
+        data-keychain-interactive="true"
+        className="absolute top-0 right-3 sm:right-8 z-30 flex flex-col items-end select-none pointer-events-none"
+      >
         <div className="flex items-start gap-2.5">
           {/* Status / instruction pill */}
           <AnimatePresence mode="wait">
@@ -649,7 +673,7 @@ export const FindingKeychain = memo(function FindingKeychain({
                 initial={{ opacity: 0, x: 8, scale: 0.95 }}
                 animate={{ opacity: 1, x: 0, scale: 1 }}
                 exit={{ opacity: 0, x: 8, scale: 0.95 }}
-                className="mt-2.5 px-2.5 py-1 rounded-md border border-emerald-500/50 bg-emerald-950/80 backdrop-blur-md text-emerald-300 font-mono text-[10px] font-bold uppercase tracking-wider shadow-[0_0_16px_rgba(16,185,129,0.25)] whitespace-nowrap"
+                className="mt-2.5 px-2.5 py-1 rounded-md border border-emerald-500/50 bg-emerald-950/80 backdrop-blur-md text-emerald-300 font-mono text-[10px] font-bold uppercase tracking-wider shadow-[0_0_16px_rgba(16,185,129,0.25)] whitespace-nowrap pointer-events-auto"
               >
                 {unlockNotice}
               </motion.div>
@@ -659,7 +683,7 @@ export const FindingKeychain = memo(function FindingKeychain({
                 initial={{ opacity: 0, x: 8 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: 8 }}
-                className="mt-2.5 px-2.5 py-1 rounded-md border border-orange-500/50 bg-zinc-950/90 backdrop-blur-md text-orange-300 font-mono text-[9.5px] uppercase tracking-wider shadow-lg whitespace-nowrap"
+                className="mt-2.5 px-2.5 py-1 rounded-md border border-orange-500/50 bg-zinc-950/90 backdrop-blur-md text-orange-300 font-mono text-[9.5px] uppercase tracking-wider shadow-lg whitespace-nowrap pointer-events-auto"
               >
                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse mr-1.5 align-middle" />
                 <span>Drag or tap lock</span>
@@ -677,7 +701,7 @@ export const FindingKeychain = memo(function FindingKeychain({
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="hidden sm:flex mt-2.5 items-center gap-1.5 px-2 py-1 rounded border border-zinc-800 bg-zinc-950/80 hover:border-orange-500/40 text-zinc-400 hover:text-orange-300 font-mono text-[9.5px] uppercase tracking-wider transition-colors whitespace-nowrap"
+                className="hidden sm:flex mt-2.5 items-center gap-1.5 px-2 py-1 rounded border border-zinc-800 bg-zinc-950/80 hover:border-orange-500/40 text-zinc-400 hover:text-orange-300 font-mono text-[9.5px] uppercase tracking-wider transition-colors whitespace-nowrap pointer-events-auto"
               >
                 <span className="w-1.5 h-1.5 rounded-full bg-orange-400/80" />
                 <span>Key ({lockedCount} locked)</span>
@@ -697,7 +721,7 @@ export const FindingKeychain = memo(function FindingKeychain({
                 onToggleArm();
               }}
               title={isKeyArmed ? 'Retract / disarm key' : 'Toggle & pull keychain'}
-              className="relative z-10 w-8 h-3.5 rounded-b-md bg-gradient-to-b from-zinc-700 to-zinc-800 border-x border-b border-zinc-600/80 shadow-md flex items-center justify-center hover:border-orange-500/60 transition-colors cursor-pointer"
+              className="relative z-10 w-8 h-3.5 rounded-b-md bg-gradient-to-b from-zinc-700 to-zinc-800 border-x border-b border-zinc-600/80 shadow-md flex items-center justify-center hover:border-orange-500/60 transition-colors cursor-pointer pointer-events-auto touch-none"
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full transition-colors ${
@@ -711,10 +735,18 @@ export const FindingKeychain = memo(function FindingKeychain({
             </button>
 
             <div
-              className={`relative w-9 h-[140px] -mt-0.5 ${
-                isPortalVisible ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              className={`relative w-9 h-[140px] -mt-0.5 pointer-events-none ${
+                isPortalVisible ? 'opacity-0' : 'opacity-100'
               }`}
             >
+              {/* Generous touch-safe rope grab strip for mobile */}
+              <div
+                onPointerDown={handleKeyPointerDown}
+                className={`absolute top-0 left-0 w-9 h-[50px] touch-none cursor-grab active:cursor-grabbing ${
+                  portalMode === 'recoiling' ? 'pointer-events-none' : 'pointer-events-auto'
+                }`}
+              />
+
               <svg
                 width="36"
                 height="96"
@@ -748,12 +780,14 @@ export const FindingKeychain = memo(function FindingKeychain({
                 style={{ transformOrigin: '18px 9px' }}
                 title="Click to arm key, or drag onto a locked finding to request access"
                 className={`absolute top-0 left-0 w-9 flex justify-center cursor-grab active:cursor-grabbing touch-none will-change-transform ${
+                  portalMode === 'recoiling' ? 'pointer-events-none' : 'pointer-events-auto'
+                } ${
                   isKeyArmed
                     ? 'drop-shadow-[0_0_10px_rgba(52,211,153,0.65)]'
                     : 'drop-shadow-[0_4px_8px_rgba(0,0,0,0.75)]'
                 }`}
               >
-                <div className="p-2 -m-2">
+                <div className="p-3 -m-3 touch-none">
                   <SecurityKeySvg armed={isKeyArmed} className="w-9 h-16" />
                 </div>
               </div>
