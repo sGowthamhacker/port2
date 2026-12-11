@@ -1,10 +1,11 @@
-import { Search, Home, Settings, Moon, Sun, Check, Monitor, Menu, X, Github, Instagram, Mail, MessageCircle, Twitter, Linkedin } from 'lucide-react';
+import { Search, Home, Settings, Moon, Sun, Check, Monitor, Volume2, VolumeX, Menu, X, Github, Instagram, Mail, MessageCircle, Twitter, Linkedin } from 'lucide-react';
 import { TabId } from '../types';
 import { useData } from '../context/DataContext';
 import { useEffect, useState, useRef } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { getSafeHttpUrl } from '../utils/url';
 import { supabase, isSupabaseConfigured } from '../supabase';
+import { isSoundEnabled, setSoundEnabled, playGearRotateSound, playCyberClick } from '../utils/cyberAudio';
 
 export function Toolbar({ 
   activeTab, 
@@ -20,6 +21,10 @@ export function Toolbar({
   setIsMobileMenuOpen: (val: boolean) => void
 }) {
   const [showSettings, setShowSettings] = useState(false);
+  const [gearRotation, setGearRotation] = useState(0);
+  const [isSettingsHovered, setIsSettingsHovered] = useState(false);
+  const [homeAnim, setHomeAnim] = useState(false);
+  const [searchAnim, setSearchAnim] = useState(false);
   const [themeMode, setThemeMode] = useState<'dark'|'light'>(() => {
     return (localStorage.getItem('app_themeMode') as 'dark'|'light') || 'dark';
   });
@@ -27,7 +32,14 @@ export function Toolbar({
     const saved = localStorage.getItem('app_zoomLevel');
     return saved ? parseFloat(saved) : 1;
   });
+  const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
   const settingsRef = useRef<HTMLDivElement>(null);
+
+  const handleSoundToggle = (next: boolean) => {
+    setSoundOn(next);
+    setSoundEnabled(next);
+    if (next) playCyberClick();
+  };
 
   // Apply saved theme and zoom on mount
   useEffect(() => {
@@ -41,10 +53,17 @@ export function Toolbar({
         setShowSettings(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowSettings(false);
+    };
     if (showSettings) {
       document.addEventListener('mousedown', handleClickOutside);
+      window.addEventListener('keydown', handleKeyDown);
     }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [showSettings]);
 
   const handleThemeChange = (mode: 'dark'|'light', save = true) => {
@@ -98,7 +117,10 @@ export function Toolbar({
           
         />
         <span
-          onClick={() => setActiveTab('dashboard')}
+          onClick={() => {
+            playCyberClick();
+            setActiveTab('dashboard');
+          }}
           className="cursor-pointer"
         >GOWTHAM.SEC</span>
       </div>
@@ -125,30 +147,52 @@ export function Toolbar({
 
       <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 ml-auto text-zinc-400">
         <button 
-          onClick={() => setActiveTab('dashboard')} 
-          className="hidden sm:flex w-8 h-8 items-center justify-center hover:text-orange-400 hover:bg-zinc-800/40 rounded-md transition-all focus:outline-none" 
+          onClick={() => {
+            setHomeAnim(true);
+            setTimeout(() => setHomeAnim(false), 320);
+            setActiveTab('dashboard');
+          }} 
+          className="group hidden sm:flex w-8 h-8 items-center justify-center hover:text-orange-400 hover:bg-zinc-800/40 rounded-md transition-all active:scale-95 focus:outline-none" 
           title="Home"
         >
-          <Home className="w-[18px] h-[18px]" />
+          <Home
+            className={`w-[18px] h-[18px] transition-transform duration-300 ease-out ${
+              homeAnim
+                ? '-translate-y-1 scale-125 text-orange-400'
+                : 'group-hover:-translate-y-0.5 group-hover:scale-110'
+            }`}
+          />
         </button>
         
         <button 
-          onClick={onOpenCmdk} 
-          className="w-8 h-8 flex items-center justify-center hover:text-orange-400 hover:bg-zinc-800/40 rounded-md transition-all focus:outline-none" 
+          onClick={() => {
+            setSearchAnim(true);
+            setTimeout(() => setSearchAnim(false), 280);
+            onOpenCmdk();
+          }} 
+          className="group w-8 h-8 flex items-center justify-center hover:text-orange-400 hover:bg-zinc-800/40 rounded-md transition-all active:scale-95 focus:outline-none" 
           title="Search sections"
         >
-          <Search className="w-[18px] h-[18px]" />
+          <Search
+            className={`w-[18px] h-[18px] transition-transform duration-300 ease-out ${
+              searchAnim
+                ? 'scale-125 rotate-12 text-orange-400'
+                : 'group-hover:scale-110 group-hover:-rotate-12'
+            }`}
+          />
         </button>
         
         <a 
           href="#contact" 
+          data-cyber-click="true"
           onClick={(e) => { e.preventDefault(); setActiveTab('contact'); }}
-          className="flex h-[26px] sm:h-8 relative items-center justify-center p-[1px] sm:p-0.5 overflow-hidden text-xs font-mono font-medium rounded-full group bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500 text-white shadow-[0_0_20px_rgba(249,115,22,0.4)] hover:shadow-[0_0_30px_rgba(249,115,22,0.7)] transition-all duration-300 transform hover:scale-105 active:scale-95"
+          className="flex h-[26px] sm:h-8 relative items-center justify-center p-[1px] sm:p-0.5 overflow-hidden text-xs font-mono font-medium rounded-full group bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500 text-white shadow-[0_0_20px_rgba(249,115,22,0.4)] hover:shadow-[0_0_30px_rgba(249,115,22,0.75)] transition-all duration-300 transform hover:-translate-y-0.5 hover:scale-105 active:scale-95"
           title="Hire Me / Get in Touch"
         >
-          <span className="w-full h-full relative px-2.5 sm:px-4 transition-all ease-in duration-75 bg-zinc-950 rounded-full group-hover:bg-zinc-900 font-bold tracking-wider uppercase text-[9px] sm:text-[11px] flex items-center justify-center gap-1 text-orange-400 group-hover:text-orange-300">
-            <span>⚡</span>
-            <span className="mt-[1px]">Hire Me</span>
+          <span className="w-full h-full relative overflow-hidden px-2.5 sm:px-4 transition-all ease-in duration-150 bg-zinc-950 rounded-full group-hover:bg-zinc-900 font-bold tracking-wider uppercase text-[9px] sm:text-[11px] flex items-center justify-center gap-1 text-orange-400 group-hover:text-orange-300">
+            <span className="pointer-events-none absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-700 ease-out bg-gradient-to-r from-transparent via-orange-400/20 to-transparent" />
+            <span className="inline-block transition-transform duration-300 ease-out group-hover:scale-125 group-hover:rotate-12">⚡</span>
+            <span className="mt-[1px] relative">Hire Me</span>
           </span>
         </a>
 
@@ -220,6 +264,7 @@ export function Toolbar({
           <div className="border-t border-zinc-800 pt-4 mt-auto">
             <a 
               href="#contact" 
+              data-cyber-click="true"
               onClick={(e) => {
                 e.preventDefault();
                 setActiveTab('contact');
@@ -237,69 +282,182 @@ export function Toolbar({
 
         <div className="relative" ref={settingsRef}>
           <button 
-            onClick={() => setShowSettings(!showSettings)} 
+            data-cyber-sound="custom"
+            onClick={() => {
+              playGearRotateSound('click');
+              setShowSettings((prev) => !prev);
+              setGearRotation((prev) => prev + 180);
+            }}
+            onMouseEnter={() => {
+              setIsSettingsHovered(true);
+              playGearRotateSound('hover');
+            }}
+            onMouseLeave={() => setIsSettingsHovered(false)}
             className={`w-8 h-8 flex items-center justify-center hover:text-orange-400 hover:bg-zinc-800/40 rounded-md transition-all focus:outline-none ${showSettings ? 'text-orange-400 bg-zinc-800/40' : 'text-zinc-400'}`} 
             title="Settings"
           >
-            <Settings className="w-[18px] h-[18px]" />
+            <Settings
+              className="w-[18px] h-[18px] transition-transform duration-500 ease-out"
+              style={{ transform: `rotate(${gearRotation + (isSettingsHovered ? 90 : 0)}deg)` }}
+            />
           </button>
           
-          {showSettings && (
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: -5 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ duration: 0.15, ease: "easeOut" }}
-              className="absolute right-0 top-[120%] mt-2 w-64 bg-zinc-950/90 backdrop-blur-xl border border-zinc-800/80 rounded-xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.7)] p-2 z-50 text-[13px] font-sans ring-1 ring-white/5 origin-top-right"
-            >
-              <div className="px-3 pt-2 pb-1.5 text-[10px] font-mono text-zinc-500 font-bold uppercase tracking-widest">Appearance</div>
-              <div className="flex flex-col gap-0.5 mb-1.5">
-                <button 
-                  onClick={() => handleThemeChange('dark')}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all duration-200 ${themeMode === 'dark' ? 'bg-orange-500/10 text-orange-400' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'}`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Moon className={`w-4 h-4 ${themeMode === 'dark' ? 'text-orange-400' : 'text-zinc-500'}`} /> 
-                    <span className={themeMode === 'dark' ? 'font-medium' : ''}>Dark</span>
+          <AnimatePresence>
+            {showSettings && (
+              <motion.div 
+                initial={{ opacity: 0, scale: 0.94, y: -6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: -6 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+                className="absolute right-0 top-[120%] mt-2 w-72 bg-zinc-950/95 backdrop-blur-2xl border border-zinc-800/90 rounded-2xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.85)] z-50 text-[13px] font-sans ring-1 ring-white/[0.06] origin-top-right overflow-hidden"
+              >
+                <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-orange-500/40 to-transparent" />
+
+                <div className="px-3.5 py-2.5 border-b border-zinc-800/70 bg-zinc-900/40 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Monitor className="w-3.5 h-3.5 text-orange-400" />
+                    <span className="font-mono text-[10.5px] font-bold uppercase tracking-widest text-zinc-300">
+                      Display Settings
+                    </span>
                   </div>
-                  {themeMode === 'dark' && <Check className="w-4 h-4 text-orange-400" />}
-                </button>
-                <button 
-                  onClick={() => handleThemeChange('light')}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg transition-all duration-200 ${themeMode === 'light' ? 'bg-orange-500/10 text-orange-400' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'}`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Sun className={`w-4 h-4 ${themeMode === 'light' ? 'text-orange-400' : 'text-zinc-500'}`} /> 
-                    <span className={themeMode === 'light' ? 'font-medium' : ''}>Light</span>
-                  </div>
-                  {themeMode === 'light' && <Check className="w-4 h-4 text-orange-400" />}
-                </button>
-              </div>
-              
-              <div className="h-px w-full bg-gradient-to-r from-transparent via-zinc-800 to-transparent my-2"></div>
-              
-              <div className="px-3 pt-2 pb-1.5 text-[10px] font-mono text-zinc-500 font-bold uppercase tracking-widest">Zoom Level</div>
-              <div className="flex flex-col gap-0.5">
-                {[
-                  { label: 'Small', value: 0.9, extra: '90%' },
-                  { label: 'Normal', value: 1, extra: '100%' },
-                  { label: 'Medium', value: 1.1, extra: '110%' },
-                  { label: 'Large', value: 1.2, extra: '120%' },
-                ].map((item) => (
-                  <button 
-                    key={item.value}
-                    onClick={() => handleZoomChange(item.value)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-all duration-200 ${zoomLevel === item.value ? 'bg-orange-500/10 text-orange-400' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'}`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className={zoomLevel === item.value ? 'font-medium' : ''}>{item.label}</span>
-                      <span className={`text-[10px] ${zoomLevel === item.value ? 'text-orange-500/70' : 'text-zinc-400'}`}>{item.extra}</span>
+                  {(themeMode !== 'dark' || zoomLevel !== 1 || !soundOn) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleThemeChange('dark');
+                        handleZoomChange(1);
+                        handleSoundToggle(true);
+                      }}
+                      className="font-mono text-[10px] text-zinc-400 hover:text-orange-400 transition-colors underline underline-offset-2"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+
+                <div className="p-3 space-y-3.5">
+                  <div>
+                    <div className="flex items-center justify-between px-0.5 mb-2">
+                      <span className="text-[10px] font-mono text-zinc-500 font-bold uppercase tracking-widest">
+                        Appearance
+                      </span>
+                      <span className="text-[10px] font-mono text-zinc-500 capitalize">
+                        {themeMode}
+                      </span>
                     </div>
-                    {zoomLevel === item.value && <Check className="w-4 h-4 text-orange-400" />}
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          )}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button 
+                        type="button"
+                        onClick={() => handleThemeChange('dark')}
+                        className={`group flex items-center justify-between px-3 py-2.5 rounded-xl border transition-all duration-200 active:scale-[0.98] ${
+                          themeMode === 'dark'
+                            ? 'bg-orange-500/12 border-orange-500/50 text-orange-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                            : 'bg-zinc-900/50 border-zinc-800/80 text-zinc-400 hover:bg-zinc-800/60 hover:border-zinc-700 hover:text-zinc-200'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Moon className={`w-4 h-4 transition-transform duration-200 group-hover:-rotate-12 ${themeMode === 'dark' ? 'text-orange-400' : 'text-zinc-500'}`} />
+                          <span className="text-xs font-semibold">Dark</span>
+                        </div>
+                        {themeMode === 'dark' && <Check className="w-3.5 h-3.5 text-orange-400 shrink-0" />}
+                      </button>
+
+                      <button 
+                        type="button"
+                        onClick={() => handleThemeChange('light')}
+                        className={`group flex items-center justify-between px-3 py-2.5 rounded-xl border transition-all duration-200 active:scale-[0.98] ${
+                          themeMode === 'light'
+                            ? 'bg-orange-500/12 border-orange-500/50 text-orange-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                            : 'bg-zinc-900/50 border-zinc-800/80 text-zinc-400 hover:bg-zinc-800/60 hover:border-zinc-700 hover:text-zinc-200'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Sun className={`w-4 h-4 transition-transform duration-300 group-hover:rotate-45 ${themeMode === 'light' ? 'text-orange-400' : 'text-zinc-500'}`} />
+                          <span className="text-xs font-semibold">Light</span>
+                        </div>
+                        {themeMode === 'light' && <Check className="w-3.5 h-3.5 text-orange-400 shrink-0" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="h-px w-full bg-gradient-to-r from-transparent via-zinc-800/90 to-transparent" />
+
+                  <div>
+                    <div className="flex items-center justify-between px-0.5 mb-2">
+                      <span className="text-[10px] font-mono text-zinc-500 font-bold uppercase tracking-widest">
+                        Zoom Level
+                      </span>
+                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-orange-400 font-semibold">
+                        {Math.round(zoomLevel * 100)}%
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[
+                        { label: 'Small', value: 0.9, extra: '90%' },
+                        { label: 'Normal', value: 1, extra: '100%' },
+                        { label: 'Medium', value: 1.1, extra: '110%' },
+                        { label: 'Large', value: 1.2, extra: '120%' },
+                      ].map((item) => {
+                        const isActive = zoomLevel === item.value;
+                        return (
+                          <button 
+                            type="button"
+                            key={item.value}
+                            onClick={() => handleZoomChange(item.value)}
+                            className={`flex items-center justify-between px-2.5 py-2 rounded-xl border transition-all duration-200 active:scale-[0.98] ${
+                              isActive
+                                ? 'bg-orange-500/12 border-orange-500/50 text-orange-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                                : 'bg-zinc-900/50 border-zinc-800/80 text-zinc-400 hover:bg-zinc-800/60 hover:border-zinc-700 hover:text-zinc-200'
+                            }`}
+                          >
+                            <div className="flex flex-col items-start leading-tight">
+                              <span className={`text-xs ${isActive ? 'font-semibold' : 'font-medium'}`}>{item.label}</span>
+                              <span className={`font-mono text-[10px] mt-0.5 ${isActive ? 'text-orange-400/80' : 'text-zinc-500'}`}>
+                                {item.extra}
+                              </span>
+                            </div>
+                            {isActive && <Check className="w-3.5 h-3.5 text-orange-400 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="h-px w-full bg-gradient-to-r from-transparent via-zinc-800/90 to-transparent" />
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {soundOn ? (
+                        <Volume2 className="w-3.5 h-3.5 text-orange-400" />
+                      ) : (
+                        <VolumeX className="w-3.5 h-3.5 text-zinc-500" />
+                      )}
+                      <span className="text-[10px] font-mono text-zinc-500 font-bold uppercase tracking-widest">
+                        Cyber Audio
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      data-cyber-sound="custom"
+                      onClick={() => handleSoundToggle(!soundOn)}
+                      className={`px-2.5 py-1 rounded-lg border font-mono text-[10px] font-bold uppercase tracking-wider transition-all ${
+                        soundOn
+                          ? 'bg-orange-500/12 border-orange-500/50 text-orange-400'
+                          : 'bg-zinc-900/60 border-zinc-800 text-zinc-500 hover:text-zinc-300'
+                      }`}
+                    >
+                      {soundOn ? 'On' : 'Muted'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="px-3.5 py-2 border-t border-zinc-800/70 bg-zinc-900/40 flex items-center justify-between font-mono text-[10px] text-zinc-500">
+                  <span>Saved locally</span>
+                  <span>Esc to close</span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </div>

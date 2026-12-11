@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { useHistoryModal } from '../hooks/useHistoryModal';
 import ReactMarkdown from 'react-markdown';
@@ -26,11 +27,12 @@ import {
   FolderOpen,
   ChevronDown,
   Maximize2,
-  Minimize2
+  Minimize2,
+  Check
 } from 'lucide-react';
 import { Eyebrow } from './CorePanels';
 import { useData } from '../context/DataContext';
-import { getSafeHttpUrl, getSafeMediaUrl } from '../utils/url';
+import { getSafeHttpUrl, getSafeMediaUrl, getSafeGoogleDrivePreviewUrl } from '../utils/url';
 
 const autoStatus = (level: string, currentStatus?: string) => {
   const normStatus = (currentStatus || '').trim();
@@ -72,7 +74,40 @@ export function Projects() {
   };
 
   const [viewProjectModalOpen, setViewProjectModalOpen] = useState(false);
+  const [iframeLoading, setIframeLoading] = useState(true);
+  const [responseCopied, setResponseCopied] = useState(false);
+  const responseCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useHistoryModal({ isOpen: viewProjectModalOpen, setIsOpen: setViewProjectModalOpen, modalName: "projectView" });
+
+  const safeProjectUrl = getSafeHttpUrl(p.projectUrl);
+  const embedUrl = getSafeGoogleDrivePreviewUrl(safeProjectUrl) || safeProjectUrl;
+  const projectHostname = useMemo(() => {
+    if (!safeProjectUrl) return '';
+    try {
+      return new URL(safeProjectUrl).hostname.toLowerCase();
+    } catch {
+      return '';
+    }
+  }, [safeProjectUrl]);
+  const isKnownFrameBlocked = useMemo(() => {
+    const blockedHosts = ['github.com', 'gitlab.com', 'bitbucket.org', 'linkedin.com', 'x.com', 'twitter.com'];
+    return blockedHosts.some((h) => projectHostname === h || projectHostname.endsWith(`.${h}`));
+  }, [projectHostname]);
+
+  useEffect(() => {
+    if (viewProjectModalOpen) {
+      setIframeLoading(true);
+    }
+  }, [viewProjectModalOpen, embedUrl]);
+
+  useEffect(() => {
+    if (!viewProjectModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setViewProjectModalOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [viewProjectModalOpen]);
 
   const handleSend = () => {
     setStatus('pending');
@@ -84,8 +119,32 @@ export function Projects() {
     }, 550);
   };
 
+  useEffect(() => {
+    setResponseCopied(false);
+    if (responseCopyTimerRef.current) {
+      clearTimeout(responseCopyTimerRef.current);
+      responseCopyTimerRef.current = null;
+    }
+  }, [activeIdx]);
+
+  useEffect(() => {
+    return () => {
+      if (responseCopyTimerRef.current) clearTimeout(responseCopyTimerRef.current);
+    };
+  }, []);
+
   const copyToClipboard = (text: string) => {
     if (navigator.clipboard) navigator.clipboard.writeText(text);
+  };
+
+  const handleCopyResponse = () => {
+    copyToClipboard(resText);
+    setResponseCopied(true);
+    if (responseCopyTimerRef.current) clearTimeout(responseCopyTimerRef.current);
+    responseCopyTimerRef.current = setTimeout(() => {
+      setResponseCopied(false);
+      responseCopyTimerRef.current = null;
+    }, 1800);
   };
 
   const highlightHTTP = (text: string, isRequest: boolean) => {
@@ -171,17 +230,74 @@ export function Projects() {
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-4 sm:p-6 md:p-10 w-full">
       <div className="flex flex-col lg:flex-row gap-5">
-        <div className="w-full lg:w-[230px] shrink-0 border border-zinc-700 rounded-md overflow-hidden bg-zinc-900 divide-y divide-zinc-800/50 flex flex-col max-h-[250px] lg:max-h-[calc(100vh-140px)] overflow-y-auto scrollbar-hide">
-          {projects.map((proj, i) => (
-            <div 
-              key={i} 
-              onClick={() => {setActiveIdx(i); setStatus('—'); setResText('Click Send to fetch the response.');}}
-              className={`p-3 cursor-pointer font-mono text-[11.5px] transition-colors border-l-2 ${activeIdx === i ? 'bg-zinc-800 text-orange-400 border-orange-400' : 'text-zinc-400 border-transparent hover:bg-zinc-800 hover:text-zinc-200'}`}
-            >
-              <div>{proj.name}</div>
-              <div className="text-[10px] text-zinc-500 mt-0.5">{proj.tag}</div>
-            </div>
-          ))}
+        <div className="w-full lg:w-[276px] shrink-0 border border-zinc-700 rounded-md overflow-hidden bg-zinc-900 flex flex-col lg:h-[calc(100vh-140px)]">
+          <div className="bg-zinc-800/80 px-3.5 py-2 border-b border-zinc-700 font-mono text-[10.5px] text-zinc-400 uppercase tracking-wider flex items-center justify-between min-h-[41px] shrink-0">
+            <span className="font-semibold text-zinc-400">Projects</span>
+            <span className="text-[10px] text-zinc-500 tabular-nums">
+              {projects.length > 0
+                ? `${String(activeIdx + 1).padStart(2, '0')} / ${String(projects.length).padStart(2, '0')}`
+                : '00 / 00'}
+            </span>
+          </div>
+
+          <div className="p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5 overflow-y-auto scrollbar-hide max-h-[252px] lg:max-h-none lg:flex-1 content-start">
+            {projects.map((proj, i) => {
+              const isActive = activeIdx === i;
+              const hasLiveUrl = Boolean(getSafeHttpUrl(proj.projectUrl));
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => {
+                    setActiveIdx(i);
+                    setStatus('—');
+                    setResText('Click Send to fetch the response.');
+                  }}
+                  className={`group w-full text-left p-2.5 rounded-[4px] border transition-all duration-150 flex flex-col justify-between gap-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-orange-400 ${
+                    isActive
+                      ? 'bg-orange-500/[0.09] border-orange-500/50 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
+                      : 'bg-zinc-950/45 border-zinc-800/80 hover:bg-zinc-800/55 hover:border-zinc-700'
+                  }`}
+                >
+                  <div className="flex items-start gap-2 w-full">
+                    <span
+                      className={`font-mono text-[10px] tabular-nums mt-0.5 shrink-0 transition-colors ${
+                        isActive ? 'text-orange-400 font-bold' : 'text-zinc-500 group-hover:text-zinc-400'
+                      }`}
+                    >
+                      {String(i + 1).padStart(2, '0')}
+                    </span>
+                    <span
+                      className={`font-mono text-[11.5px] leading-snug line-clamp-2 flex-1 transition-colors ${
+                        isActive ? 'text-orange-300 font-semibold' : 'text-zinc-300 group-hover:text-zinc-100'
+                      }`}
+                    >
+                      {proj.name}
+                    </span>
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 mt-0.5 shrink-0 transition-all ${
+                        isActive
+                          ? 'text-orange-400 translate-x-0 opacity-100'
+                          : 'text-zinc-500 -translate-x-1 opacity-0 group-hover:opacity-100 group-hover:translate-x-0'
+                      }`}
+                    />
+                  </div>
+
+                  <div className="pl-5 flex items-center gap-1.5 font-mono text-[10px] text-zinc-500 truncate">
+                    <span className={isActive ? 'text-zinc-400 truncate' : 'truncate'}>
+                      {proj.tag || 'Project'}
+                    </span>
+                    {hasLiveUrl && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-emerald-400/80 shrink-0">Live</span>
+                      </>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
         
         <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -199,14 +315,36 @@ export function Projects() {
           </div>
           
           <div className="border border-zinc-700 rounded-md bg-zinc-900 flex flex-col overflow-hidden min-h-[200px] h-auto lg:h-[calc(100vh-140px)]">
-            <div className="bg-zinc-800/80 px-3 py-2 border-b border-zinc-700 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex justify-between items-center">
-              <span>Response</span>
-              <div className="flex gap-2 items-center">
+            <div className="bg-zinc-800/80 px-3 py-2 border-b border-zinc-700 font-mono text-[10.5px] text-zinc-500 uppercase tracking-wider flex flex-wrap justify-between items-center gap-2 min-h-[41px]">
+              <span className="shrink-0">Response</span>
+              <div className="flex flex-wrap gap-1.5 sm:gap-2 items-center justify-end ml-auto">
                 {p.projectUrl && status !== '—' && status !== 'pending' && (
-                  <button onClick={() => setViewProjectModalOpen(true)} className="px-2 py-1 bg-zinc-700/50 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-600 transition-colors flex items-center gap-1.5"><Eye className="w-3 h-3" /> Render Project</button>
+                  <button
+                    onClick={() => setViewProjectModalOpen(true)}
+                    className="px-2 py-1 bg-zinc-700/50 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-600 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 leading-none"
+                  >
+                    <Eye className="w-3 h-3 shrink-0" />
+                    <span>Render Project</span>
+                  </button>
                 )}
-                <button onClick={() => copyToClipboard(resText)} className="px-2 py-1 border border-zinc-700 text-zinc-400 rounded hover:text-zinc-200 transition-colors">Copy</button>
-                <span className={`text-right font-bold ml-2 ${status === '—' ? 'text-zinc-500' : (status === 'pending' ? 'text-yellow-400' : (status.startsWith('2') ? 'text-emerald-400' : (status.startsWith('3') ? 'text-blue-400' : (status.startsWith('4') || status.startsWith('5') ? 'text-orange-400' : 'text-emerald-400'))))}`}>{status}</span>
+                <button
+                  onClick={handleCopyResponse}
+                  className={`px-2 py-1 border rounded transition-all inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 leading-none active:scale-95 ${
+                    responseCopied
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-400'
+                      : 'border-zinc-700 text-zinc-400 hover:text-zinc-200 hover:border-zinc-600'
+                  }`}
+                >
+                  {responseCopied ? (
+                    <>
+                      <Check className="w-3 h-3 shrink-0" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <span>Copy</span>
+                  )}
+                </button>
+                <span className={`text-right font-bold ml-1 whitespace-nowrap shrink-0 ${status === '—' ? 'text-zinc-500' : (status === 'pending' ? 'text-yellow-400' : (status.startsWith('2') ? 'text-emerald-400' : (status.startsWith('3') ? 'text-blue-400' : (status.startsWith('4') || status.startsWith('5') ? 'text-orange-400' : 'text-emerald-400'))))}`}>{status}</span>
               </div>
             </div>
             <div className="p-4 font-mono text-xs leading-relaxed text-zinc-300 flex-1 whitespace-pre-wrap break-words overflow-y-auto scrollbar-hide">
@@ -220,40 +358,123 @@ export function Projects() {
         </div>
       </div>
 
-      <AnimatePresence>
-        {viewProjectModalOpen && getSafeHttpUrl(p.projectUrl) && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 md:p-10 bg-black/80 backdrop-blur-sm" onClick={() => setViewProjectModalOpen(false)}>
-            <motion.div 
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              onClick={e => e.stopPropagation()}
-              className="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-2xl w-full max-w-5xl h-[80vh] flex flex-col"
-            >
-              <div className="flex justify-between items-center px-4 py-3 border-b border-zinc-800 bg-zinc-900/50">
-                <div className="flex items-center gap-2 text-zinc-300 font-mono text-xs">
-                  <ExternalLink className="w-3.5 h-3.5 text-orange-400" />
-                  <span>{p.name} - Preview</span>
-                </div>
-                <button 
-                  onClick={() => setViewProjectModalOpen(false)}
-                  className="p-1 hover:bg-zinc-800 rounded-md text-zinc-500 hover:text-zinc-300 transition-colors"
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {viewProjectModalOpen && safeProjectUrl && embedUrl && (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={`${p.name} Preview`}
+                className="no-global-scroll overscroll-contain fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 md:p-8 bg-black/80 backdrop-blur-sm"
+                onClick={() => setViewProjectModalOpen(false)}
+              >
+                <motion.div 
+                  initial={{ opacity: 0, scale: 0.96, y: 8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, y: 8 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                  onClick={e => e.stopPropagation()}
+                  className="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden shadow-2xl w-full max-w-5xl h-[85dvh] sm:h-[82vh] max-h-[calc(100dvh-1.5rem)] flex flex-col"
                 >
-                  <X className="w-4 h-4" />
-                </button>
+                  <div className="flex justify-between items-center gap-3 px-4 py-2.5 border-b border-zinc-800 bg-zinc-900/80 shrink-0">
+                    <div className="flex items-center gap-2 text-zinc-300 font-mono text-xs min-w-0">
+                      <ExternalLink className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                      <span className="truncate font-semibold">{p.name}</span>
+                      {projectHostname && (
+                        <span className="hidden sm:inline text-zinc-500 text-[11px] truncate">
+                          ({projectHostname})
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <a
+                        href={safeProjectUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1 rounded-md border border-zinc-700 bg-zinc-800/70 hover:bg-zinc-800 hover:border-orange-500/50 text-zinc-200 hover:text-orange-400 font-mono text-[11px] flex items-center gap-1.5 transition-colors"
+                      >
+                        <span>Open Tab</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                      <button 
+                        type="button"
+                        onClick={() => setViewProjectModalOpen(false)}
+                        className="p-1.5 hover:bg-zinc-800 rounded-md text-zinc-400 hover:text-zinc-200 transition-colors"
+                        title="Close preview"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex-1 min-h-0 w-full relative bg-zinc-950 overflow-hidden">
+                    {isKnownFrameBlocked ? (
+                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center font-mono gap-4 bg-zinc-950">
+                        <div className="w-12 h-12 rounded-full bg-orange-500/10 border border-orange-500/30 flex items-center justify-center text-orange-400">
+                          <ExternalLink className="w-5 h-5" />
+                        </div>
+                        <div className="max-w-md space-y-1.5">
+                          <div className="text-sm font-semibold text-zinc-200">
+                            {projectHostname} blocks embedded previews
+                          </div>
+                          <p className="text-xs text-zinc-400 leading-relaxed">
+                            This host restricts iframe embedding via X-Frame-Options / CSP. Open it directly in a new browser tab to view the project.
+                          </p>
+                        </div>
+                        <a
+                          href={safeProjectUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-xs flex items-center gap-2 transition-colors"
+                        >
+                          <span>Open {p.name} in New Tab</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    ) : (
+                      <>
+                        {iframeLoading && (
+                          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-zinc-950 text-zinc-400 font-mono text-xs pointer-events-none">
+                            <div className="w-6 h-6 border-2 border-orange-500/30 border-t-orange-500 rounded-full animate-spin" />
+                            <span>Loading live preview...</span>
+                          </div>
+                        )}
+                        <iframe 
+                          key={embedUrl}
+                          src={embedUrl} 
+                          onLoad={() => setIframeLoading(false)}
+                          onError={() => setIframeLoading(false)}
+                          className="w-full h-full block border-0 bg-white" 
+                          title={`${p.name} Preview`}
+                          allow="clipboard-read; clipboard-write; fullscreen"
+                          allowFullScreen
+                          referrerPolicy="no-referrer-when-downgrade"
+                          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-presentation"
+                        />
+                      </>
+                    )}
+                  </div>
+
+                  {!isKnownFrameBlocked && (
+                    <div className="px-4 py-1.5 border-t border-zinc-800/80 bg-zinc-900/70 flex items-center justify-between gap-2 font-mono text-[10.5px] text-zinc-500 shrink-0">
+                      <span className="truncate">{safeProjectUrl}</span>
+                      <a
+                        href={safeProjectUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-orange-400 hover:text-orange-300 whitespace-nowrap shrink-0 underline underline-offset-2"
+                      >
+                        Blank or blocked? Open directly ↗
+                      </a>
+                    </div>
+                  )}
+                </motion.div>
               </div>
-              <div className="flex-1 bg-zinc-950 relative rounded-b-xl overflow-hidden">
-                <iframe 
-                  src={getSafeHttpUrl(p.projectUrl)!} 
-                  className="absolute inset-0 w-full h-full border-0 bg-zinc-900" 
-                  title={`${p.name} Preview`}
-                  sandbox="allow-scripts allow-forms allow-popups"
-                />
-              </div>
-            </motion.div>
-          </div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </motion.div>
   );
 }

@@ -153,3 +153,17 @@ html.theme-light .text-red-400 {
 html.theme-light .force-white-bg {
   background-color: #000000 !important; /* Inverts to white */
 }
+
+@keyframes bounty-shine {
+  0%, 100% {
+    text-shadow: 0 0 4px rgba(52, 211, 153, 0.22);
+    filter: brightness(1);
+  }
+  50% {
+    text-shadow: 0 0 8px rgba(52, 211, 153, 0.48), 0 0 14px rgba(16, 185, 129, 0.22);
+    filter: brightness(1.08);
+  }
+}
+.bounty-shine {
+  animation: bounty-shine 2.4s ease-in-out infinite;
+}

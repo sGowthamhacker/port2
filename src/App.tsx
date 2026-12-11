@@ -9,6 +9,7 @@ import { Education, Blog } from './panels/MiscPanels';
 import { AdminPanel } from './panels/AdminPanel';
 import { motion, AnimatePresence } from 'motion/react';
 import { useHistoryModal } from './hooks/useHistoryModal';
+import { installGlobalCyberClickAudio } from './utils/cyberAudio';
 
 const TAB_ORDER: TabId[] = [
   'dashboard',
@@ -47,6 +48,10 @@ export default function App() {
   });
   const [prevTab, setPrevTab] = useState<TabId>('dashboard');
   const [transitionStyle, setTransitionStyle] = useState<TransitionStyle>('random');
+
+  useEffect(() => {
+    return installGlobalCyberClickAudio();
+  }, []);
 
   useEffect(() => {
     // If there is no hash on mount, initialize to #dashboard

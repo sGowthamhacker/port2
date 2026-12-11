@@ -1,12 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import ReactMarkdown from 'react-markdown';
-import { Folder, FolderOpen, ChevronDown, Linkedin, Github, Twitter, Instagram, MessageCircle, Lock, Network, Activity, ShieldCheck } from 'lucide-react';
+import { Folder, FolderOpen, ChevronDown, Linkedin, Github, Twitter, Instagram, MessageCircle, Lock, KeyRound, Send, CheckCircle2, X, Network, Activity, ShieldCheck } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { Signature } from '../components/Signature';
 import { DocumentViewer } from '../components/DocumentViewer';
+import { FindingKeychain } from '../components/FindingKeychain';
 import { useHistoryModal } from '../hooks/useHistoryModal';
 import { getSafeHttpUrl, getSafeMediaUrl } from '../utils/url';
+import { playCyberSuccessSound } from '../utils/cyberAudio';
 
 export const Eyebrow = ({ children }: { children: React.ReactNode }) => (
   <div className="font-mono text-[11px] text-orange-400 tracking-[1.5px] uppercase mb-4 flex gap-2">
@@ -393,7 +396,7 @@ export function About() {
           status: "200 OK",
           length: 382,
           mime: 'text/plain',
-          request: `GET /about_me/bio HTTP/1.1\nHost: profile.your-domain.com\nUser-Agent: Talent-Scout/v2.1\nAccept: text/plain\nX-Request-Intent: Hire`,
+          request: `GET /about_me/bio HTTP/1.1\nHost: gowthamsecs.vercel.app\nUser-Agent: Talent-Scout/v2.1\nAccept: text/plain\nX-Request-Intent: Hire`,
           response: `HTTP/1.1 200 OK\nContent-Type: text/plain\nServer: Node.js\nX-Status: Open-to-work\n\n${aboutInfo.bio || ''}`
         },
         {
@@ -403,7 +406,7 @@ export function About() {
           status: "202 Accepted",
           length: 340,
           mime: 'application/json',
-          request: `GET /about_me/contact HTTP/1.1\nHost: api.your-domain.com\nUser-Agent: PostmanRuntime/7.28.4\nAccept: application/json\nX-Action: Message`,
+          request: `GET /about_me/contact HTTP/1.1\nHost: gowthamsecs.vercel.app\nUser-Agent: PostmanRuntime/7.28.4\nAccept: application/json\nX-Action: Message`,
           response: `HTTP/1.1 202 Accepted\nContent-Type: application/json\nServer: SendGrid-Proxy\nX-Response-Time: 45ms\n\n{\n  "location": "${aboutInfo.location || ''}",\n  "status": "${aboutInfo.status || ''}",\n  "availability": "${aboutInfo.availability || ''}"\n}`
         }
       ]
@@ -418,7 +421,7 @@ export function About() {
         status: "200 OK",
         length: 120,
         mime: 'text/plain',
-        request: `GET /achievements/${i} HTTP/1.1\nHost: profile.your-domain.com`,
+        request: `GET /achievements/${i} HTTP/1.1\nHost: gowthamsecs.vercel.app\nUser-Agent: Talent-Scout/v2.1\nAccept: text/plain`,
         response: `HTTP/1.1 200 OK\n\n${a?.title || ''}\n\n${a?.detail || ''}`
       }))
     }
@@ -463,7 +466,7 @@ export function About() {
            </div>
            <div className="p-3 font-mono text-[12px] overflow-y-auto scrollbar-hide select-none flex-1">
               <div className="flex items-center gap-2 text-zinc-200 mb-1">
-                <span className="text-[10px]">▼</span> <span className="text-zinc-100 font-bold">https://your-portfolio.com</span>
+                <span className="text-[10px]">▼</span> <span className="text-zinc-100 font-bold">https://gowthamsecs.vercel.app</span>
               </div>
               <div className="pl-4 flex flex-col gap-1 border-l border-zinc-800/80 ml-[5px]">
                 {(Object.values(siteMapData) as TreePath[]).map((pathNode) => (
@@ -530,7 +533,7 @@ export function About() {
                  Response
                </button>
                <div className="ml-auto px-3 py-1.5 flex items-center gap-4">
-                 <span className="text-[10px] font-mono text-zinc-500 uppercase">Target: your-portfolio.com</span>
+                 <span className="text-[10px] font-mono text-zinc-500"><span className="uppercase">Target:</span> gowthamsecs.vercel.app</span>
                  <button 
                    onClick={handleSend}
                    disabled={sendState === 'sending'}
@@ -602,11 +605,161 @@ export function Findings() {
   const [hoveredDesc, setHoveredDesc] = useState<string | null>(null);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const hoverTimer = React.useRef<NodeJS.Timeout | null>(null);
+  const [isKeyArmed, setIsKeyArmed] = useState(false);
+  const [hoveredLockId, setHoveredLockId] = useState<string | null>(null);
+  const [accessRequestFinding, setAccessRequestFinding] = useState<any>(null);
+  const [reqForm, setReqForm] = useState({ name: '', email: '', message: '' });
+  const [reqStatus, setReqStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [reqError, setReqError] = useState('');
+  const [reqVerifyState, setReqVerifyState] = useState<'idle' | 'verifying' | 'verified'>('idle');
+  const [reqCaptchaToken, setReqCaptchaToken] = useState<string | null>(null);
+  const reqVerifyTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+  const [requestNotice, setRequestNotice] = useState<string | null>(null);
 
   useHistoryModal({ isOpen: !!selectedArticle, setIsOpen: (open) => !open && setSelectedArticle(null), modalName: "article" });
+  useHistoryModal({ isOpen: !!accessRequestFinding, setIsOpen: (open) => !open && setAccessRequestFinding(null), modalName: "findingAccessRequest" });
 
   const ITEMS_PER_PAGE = 10;
   const [currentPage, setCurrentPage] = useState(1);
+
+  const getFindingId = (f: any) =>
+    `${f?.title || f?.label || 'untitled'}::${f?.org || ''}::${f?.date || ''}`;
+
+  const isFindingLocked = (f: any) => Boolean(f?.locked);
+
+  const lockedCount = useMemo(
+    () => findings.filter((f: any) => Boolean(f?.locked)).length,
+    [findings]
+  );
+
+  const handleOpenAccessRequest = (findingId: string) => {
+    setIsKeyArmed(false);
+    setHoveredLockId(null);
+    const matched = findings.find((item: any) => getFindingId(item) === findingId) as any;
+    if (!matched || !isFindingLocked(matched)) return;
+
+    const reportTitle = matched.title || matched.label || 'Untitled Report';
+    const reportOrg = matched.org || 'Private Program';
+    setReqForm((prev) => ({
+      name: prev.name,
+      email: prev.email,
+      message: `Hi Gowtham, I would like to request access to the confidential finding report "${reportTitle}" (${reportOrg}).`,
+    }));
+    if (reqVerifyTimerRef.current) {
+      clearTimeout(reqVerifyTimerRef.current);
+      reqVerifyTimerRef.current = null;
+    }
+    setReqVerifyState('idle');
+    setReqCaptchaToken(null);
+    setReqStatus('idle');
+    setReqError('');
+    setAccessRequestFinding(matched);
+  };
+
+  const handleSubmitAccessRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!accessRequestFinding || reqStatus === 'sending') return;
+
+    const cleanName = reqForm.name.trim();
+    const cleanEmail = reqForm.email.trim();
+    const cleanMsg = reqForm.message.trim();
+
+    if (!cleanName || !cleanEmail || !cleanMsg) {
+      setReqError('Please fill in your name, email, and message.');
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setReqError('Please enter a valid email address.');
+      return;
+    }
+
+    if (reqVerifyState !== 'verified' || !reqCaptchaToken) {
+      setReqError('Please verify that you are human');
+      return;
+    }
+
+    const reportTitle = accessRequestFinding.title || accessRequestFinding.label || 'Untitled Report';
+    const reportOrg = accessRequestFinding.org || 'Private Program';
+    const reportDate = accessRequestFinding.date || 'Recent';
+    const reportSeverity = accessRequestFinding.severity || 'Medium';
+
+    const formattedMessage = [
+      '[NDA Report Access Request]',
+      `Finding: ${reportTitle}`,
+      `Organization: ${reportOrg}`,
+      `Severity: ${reportSeverity}`,
+      `Date: ${reportDate}`,
+      '',
+      cleanMsg,
+    ].join('\n');
+
+    setReqError('');
+    setReqStatus('sending');
+
+    try {
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: cleanName,
+          email: cleanEmail,
+          message: formattedMessage,
+          captcha_token: reqCaptchaToken,
+          finding_title: reportTitle,
+          timestamp: new Date().toISOString(),
+        }),
+      });
+
+      if (response.ok) {
+        playCyberSuccessSound();
+        setReqStatus('sent');
+        setRequestNotice('Request sent to Connect');
+      } else {
+        const resJson = await response.json().catch(() => ({}));
+        setReqStatus('error');
+        setReqError(resJson.error || 'Failed to send request. Please try again.');
+      }
+    } catch {
+      setReqStatus('error');
+      setReqError('Network error while sending request. Please try again.');
+    }
+  };
+
+  useEffect(() => {
+    if (!accessRequestFinding || reqStatus !== 'sent') return;
+    const t = setTimeout(() => {
+      setAccessRequestFinding(null);
+    }, 3500);
+    return () => clearTimeout(t);
+  }, [accessRequestFinding, reqStatus]);
+
+  useEffect(() => {
+    if (!accessRequestFinding && reqVerifyTimerRef.current) {
+      clearTimeout(reqVerifyTimerRef.current);
+      reqVerifyTimerRef.current = null;
+    }
+  }, [accessRequestFinding]);
+
+  useEffect(() => {
+    if (!requestNotice) return;
+    const t = setTimeout(() => setRequestNotice(null), 2800);
+    return () => clearTimeout(t);
+  }, [requestNotice]);
+
+  useEffect(() => {
+    if (!isKeyArmed && !accessRequestFinding) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (accessRequestFinding && reqStatus !== 'sending') {
+        setAccessRequestFinding(null);
+      } else if (isKeyArmed) {
+        setIsKeyArmed(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isKeyArmed, accessRequestFinding, reqStatus]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -651,80 +804,376 @@ export function Findings() {
     }
   };
 
-  if (selectedArticle) {
-    return (
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full flex flex-col min-h-[calc(100vh-86px)] bg-black no-global-scroll">
-        <div className="mb-8 flex flex-col gap-4">
-          <button 
-            onClick={() => setSelectedArticle(null)}
-            className="group self-start text-[10px] font-mono font-bold text-zinc-400 hover:text-orange-400 uppercase tracking-widest transition-all duration-300 flex items-center gap-2.5 mb-4 px-3 py-2 bg-zinc-900/50 hover:bg-orange-500/10 border border-zinc-800 hover:border-orange-500/30 rounded-md"
+  const renderAccessRequestModal = () => {
+    if (typeof document === 'undefined') return null;
+
+    return createPortal(
+      <AnimatePresence>
+        {accessRequestFinding && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => {
+              if (reqStatus !== 'sending') setAccessRequestFinding(null);
+            }}
+            className="no-global-scroll fixed inset-0 z-[140] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-sm"
           >
-            <span className="text-zinc-500 group-hover:text-orange-500 transition-colors text-lg leading-none -mt-0.5">&larr;</span>
-            <span>Back to Findings</span>
-          </button>
-          
-          <div className="flex gap-2 mb-2">
-            {getSeverityBadge(selectedArticle.severity || 'Medium')}
-            <span className="inline-block px-1.5 py-0.5 border border-orange-500/30 bg-orange-500/10 text-orange-500 text-[9px] uppercase tracking-wider">CVSS {selectedArticle.cvss || 'N/A'}</span>
-            <span className="inline-block px-1.5 py-0.5 border border-zinc-500/30 bg-zinc-800 text-zinc-300 text-[9px] uppercase tracking-wider">{selectedArticle.org || 'Unknown'}</span>
-          </div>
-
-          <h2 className="text-3xl md:text-4xl font-mono font-bold text-zinc-100 tracking-tighter">
-            {selectedArticle.title || "Untitled Report"}
-          </h2>
-          
-          <div className="flex items-center gap-4 text-zinc-500 font-mono text-[10px] uppercase pb-6 border-b border-zinc-800/80">
-            <span>Date: {selectedArticle.date || "Recent"}</span>
-            <span className="text-orange-500">Reward: {selectedArticle.reward || "Swag"}</span>
-          </div>
-        </div>
-
-        <div className="w-full">
-          {selectedArticle.locked ? (
-            <div className="flex flex-col items-center justify-center py-24 text-center border border-dashed border-red-900/50 bg-red-950/10 mt-8 mb-8">
-              <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center mb-6">
-                <Lock className="w-8 h-8 text-red-500" />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 16 }}
+              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg bg-zinc-950 border border-zinc-800 rounded-xl shadow-[0_24px_80px_rgba(0,0,0,0.9)] overflow-hidden flex flex-col max-h-[90dvh]"
+            >
+              {/* Modal Header */}
+              <div className="px-5 py-4 border-b border-zinc-800 bg-zinc-900/70 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-orange-500/10 border border-orange-500/30 flex items-center justify-center text-orange-400 shrink-0">
+                    <KeyRound className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-mono text-sm font-bold text-zinc-100 truncate">
+                      Request Confidential Report
+                    </h3>
+                    <p className="font-mono text-[10px] text-zinc-400 truncate">
+                      Sent directly to Connect · Shared personally after review
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (reqStatus !== 'sending') setAccessRequestFinding(null);
+                  }}
+                  aria-label="Close request modal"
+                  className="p-1.5 rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <h3 className="font-mono text-2xl font-bold text-red-500 tracking-widest uppercase mb-4">Classified Report</h3>
-              <p className="font-mono text-zinc-400 max-w-md mx-auto text-sm leading-relaxed">
-                ERROR: HTTP 403 FORBIDDEN.<br/><br/>
-                This vulnerability report is currently under a Non-Disclosure Agreement (NDA) or the affected organization has not authorized public disclosure.
-              </p>
+
+              {/* Modal Body */}
+              <div className="p-5 overflow-y-auto space-y-4">
+                {/* Locked Finding Summary */}
+                <div className="p-3.5 rounded-lg bg-zinc-900/60 border border-zinc-800 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      {getSeverityBadge(accessRequestFinding.severity || 'Medium')}
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 border border-red-500/30 bg-red-500/10 text-red-400 font-mono text-[9px] uppercase tracking-wider">
+                        <Lock className="w-2.5 h-2.5" /> NDA Locked
+                      </span>
+                    </div>
+                    <span className="font-mono text-[10px] text-zinc-500">
+                      {accessRequestFinding.date || 'Recent'}
+                    </span>
+                  </div>
+                  <div className="font-mono text-xs sm:text-sm font-bold text-zinc-100 leading-snug break-words">
+                    {accessRequestFinding.title || accessRequestFinding.label || 'Untitled Report'}
+                  </div>
+                  <div className="font-mono text-[11px] text-zinc-400">
+                    Target: <span className="text-zinc-300">{accessRequestFinding.org || 'Private Program'}</span>
+                  </div>
+                </div>
+
+                {reqStatus === 'sent' ? (
+                  <div className="pt-5 pb-4 px-5 rounded-lg border border-orange-500/30 bg-zinc-900/60 text-center space-y-3 relative overflow-hidden">
+                    <div className="w-11 h-11 mx-auto rounded-full bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
+                      <CheckCircle2 className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <h4 className="font-mono text-xs sm:text-sm font-bold text-emerald-300 uppercase tracking-wider">
+                        Request Sent to Connect
+                      </h4>
+                      <p className="font-mono text-[11px] text-zinc-400 leading-relaxed max-w-sm mx-auto">
+                        This report stays locked publicly and will be shared with you personally after review.
+                      </p>
+                    </div>
+
+                    {/* Identity Verified Signature Animation */}
+                    <div className="pt-2 flex flex-col items-center justify-center">
+                      <span className="font-mono text-[9px] uppercase tracking-widest text-orange-500 border-b border-zinc-700/70 pb-1 mb-1">
+                        Request Accepted &amp; Identity Verified
+                      </span>
+                      <div className="w-[180px] h-[68px] relative">
+                        <Signature
+                          key="access-request-accepted"
+                          once={false}
+                          inView={false}
+                          className="drop-shadow-[0_0_8px_rgba(249,115,22,0.45)]"
+                          color="#fb923c"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="font-mono text-[9.5px] text-zinc-500 uppercase tracking-wider">
+                      Closing automatically after verification...
+                    </div>
+                    <motion.div
+                      initial={{ scaleX: 1 }}
+                      animate={{ scaleX: 0 }}
+                      transition={{ duration: 3.5, ease: 'linear' }}
+                      style={{ transformOrigin: 'left' }}
+                      className="absolute bottom-0 left-0 right-0 h-0.5 bg-gradient-to-r from-orange-500 to-emerald-400"
+                    />
+                  </div>
+                ) : (
+                  <form onSubmit={handleSubmitAccessRequest} className="space-y-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-mono text-[10px] text-zinc-400 tracking-widest uppercase mb-1.5">
+                          Your Name
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={100}
+                          autoFocus
+                          value={reqForm.name}
+                          onChange={(e) => setReqForm((p) => ({ ...p, name: e.target.value }))}
+                          placeholder="Full name"
+                          className="w-full bg-zinc-900/90 border border-zinc-700 focus:border-orange-500 rounded-md px-3 py-2 text-xs font-mono text-zinc-100 outline-none transition-colors"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-mono text-[10px] text-zinc-400 tracking-widest uppercase mb-1.5">
+                          Email Address
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          value={reqForm.email}
+                          onChange={(e) => setReqForm((p) => ({ ...p, email: e.target.value }))}
+                          placeholder="you@company.com"
+                          className="w-full bg-zinc-900/90 border border-zinc-700 focus:border-orange-500 rounded-md px-3 py-2 text-xs font-mono text-zinc-100 outline-none transition-colors"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block font-mono text-[10px] text-zinc-400 tracking-widest uppercase mb-1.5">
+                        Message / Reason for Access
+                      </label>
+                      <textarea
+                        required
+                        maxLength={4500}
+                        rows={4}
+                        value={reqForm.message}
+                        onChange={(e) => setReqForm((p) => ({ ...p, message: e.target.value }))}
+                        placeholder="Share your role or why you'd like to review this report..."
+                        className="w-full bg-zinc-900/90 border border-zinc-700 focus:border-orange-500 rounded-md px-3 py-2 text-xs font-mono text-zinc-100 outline-none transition-colors resize-y min-h-[96px]"
+                      />
+                    </div>
+
+                    {reqError && (
+                      <div className="px-3 py-2 rounded-md border border-red-500/40 bg-red-950/30 font-mono text-[11px] text-red-400">
+                        {reqError}
+                      </div>
+                    )}
+
+                    <div className="flex flex-row justify-between items-center gap-2 sm:gap-4 pt-1 w-full">
+                      {/* Verify Human (Captcha Style - matches Contact page) */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (reqVerifyState !== 'idle') return;
+                          setReqError('');
+                          setReqVerifyState('verifying');
+                          if (reqVerifyTimerRef.current) clearTimeout(reqVerifyTimerRef.current);
+                          reqVerifyTimerRef.current = setTimeout(() => {
+                            setReqVerifyState('verified');
+                            const generatedToken = `gs-sec-${Math.random().toString(36).substring(2, 15)}-${Date.now()}`;
+                            setReqCaptchaToken(generatedToken);
+                            playCyberSuccessSound();
+                          }, 1200);
+                        }}
+                        className={`flex items-center gap-2 sm:gap-3 cursor-pointer group bg-zinc-900 border rounded px-2.5 sm:px-3 py-2 transition-colors ${
+                          reqVerifyState === 'verified'
+                            ? 'border-orange-500/50'
+                            : 'border-zinc-800 hover:border-zinc-700'
+                        }`}
+                      >
+                        <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-sm border bg-zinc-950 border-zinc-700 flex items-center justify-center shrink-0 shadow-inner">
+                          {reqVerifyState === 'idle' && (
+                            <div className="w-full h-full group-hover:bg-zinc-800 transition-colors" />
+                          )}
+                          {reqVerifyState === 'verifying' && (
+                            <svg className="animate-spin w-3 h-3 sm:w-3.5 sm:h-3.5 text-orange-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                            </svg>
+                          )}
+                          {reqVerifyState === 'verified' && (
+                            <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </div>
+                        <span className={`font-mono whitespace-nowrap text-[9.5px] sm:text-[11px] uppercase tracking-wider ${reqVerifyState === 'verified' ? 'text-orange-500' : 'text-zinc-500 group-hover:text-zinc-400'} transition-colors`}>
+                          {reqVerifyState === 'verifying' ? 'Verifying...' : 'Verify Human'}
+                        </span>
+                      </button>
+
+                      {/* Submit Button */}
+                      <button
+                        type="submit"
+                        disabled={reqStatus === 'sending' || reqVerifyState !== 'verified'}
+                        className={`inline-flex items-center gap-1.5 font-mono whitespace-nowrap text-[9.5px] sm:text-[11px] font-bold px-3 py-2 sm:px-4 sm:py-2.5 rounded border transition-colors ${
+                          reqVerifyState === 'verified'
+                            ? 'border-orange-500 bg-orange-500 text-zinc-950 hover:bg-orange-400 cursor-pointer'
+                            : 'border-zinc-700 bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                        }`}
+                      >
+                        <Send className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                        <span>{reqStatus === 'sending' ? 'Transmitting...' : 'Send request ▸'}</span>
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>,
+      document.body
+    );
+  };
+
+  if (selectedArticle) {
+    const selectedId = getFindingId(selectedArticle);
+    const selectedIsLocked = isFindingLocked(selectedArticle);
+    const isDropTarget = hoveredLockId === selectedId;
+
+    return (
+      <>
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="relative p-6 md:p-10 w-full flex flex-col min-h-[calc(100vh-86px)] bg-black no-global-scroll">
+          <FindingKeychain
+            isKeyArmed={isKeyArmed}
+            onToggleArm={() => setIsKeyArmed((prev) => !prev)}
+            lockedCount={lockedCount}
+            onUnlockTarget={handleOpenAccessRequest}
+            onHoverTargetChange={setHoveredLockId}
+            unlockNotice={requestNotice}
+          />
+
+          <div className="mb-8 flex flex-col gap-4 pr-20 sm:pr-28">
+            <button 
+              onClick={() => setSelectedArticle(null)}
+              className="group self-start text-[10px] font-mono font-bold text-zinc-400 hover:text-orange-400 uppercase tracking-widest transition-all duration-300 flex items-center gap-2.5 mb-4 px-3 py-2 bg-zinc-900/50 hover:bg-orange-500/10 border border-zinc-800 hover:border-orange-500/30 rounded-md"
+            >
+              <span className="text-zinc-500 group-hover:text-orange-500 transition-colors text-lg leading-none -mt-0.5">&larr;</span>
+              <span>Back to Findings</span>
+            </button>
+            
+            <div className="flex flex-wrap gap-2 mb-2">
+              {getSeverityBadge(selectedArticle.severity || 'Medium')}
+              <span className="inline-block px-1.5 py-0.5 border border-orange-500/30 bg-orange-500/10 text-orange-500 text-[9px] uppercase tracking-wider">CVSS {selectedArticle.cvss || 'N/A'}</span>
+              <span className="inline-block px-1.5 py-0.5 border border-zinc-500/30 bg-zinc-800 text-zinc-300 text-[9px] uppercase tracking-wider">{selectedArticle.org || 'Unknown'}</span>
             </div>
-          ) : (
-            <div className="markdown-body font-mono text-zinc-200 text-[14px] leading-relaxed 
-              [&>h2]:text-xl [&>h2]:font-bold [&>h2]:text-orange-400 [&>h2]:mb-6 [&>h2]:mt-12 [&>h2]:uppercase [&>h2]:border-b [&>h2]:border-zinc-800 [&>h2]:pb-2
-              [&>h3]:text-lg [&>h3]:font-bold [&>h3]:text-orange-500 [&>h3]:mb-4 [&>h3]:mt-8
-              [&>p]:mb-6 
-              [&>ul]:list-square [&>ul]:pl-6 [&>ul]:mb-6 [&>li]:mb-2 [&>li::marker]:text-orange-500
-              [&>pre]:bg-black [&>pre]:border [&>pre]:border-orange-900/50 [&>pre]:p-5 [&>pre]:overflow-x-auto [&>pre]:my-8 [&>pre]:font-mono [&>pre]:text-[12px] [&>pre]:text-orange-300 [&>pre]:shadow-[0_0_15px_rgba(249,115,22,0.05)]
-              [&>code]:bg-zinc-900 [&>code]:text-orange-400 [&>code]:px-1.5 [&>code]:py-0.5 [&>code]:border [&>code]:border-zinc-800 [&>code]:font-mono [&>code]:text-[12px]
-              [&>blockquote]:border-l-2 [&>blockquote]:border-orange-500 [&>blockquote]:pl-4 [&>blockquote]:italic [&>blockquote]:text-zinc-500
-              [&>a]:text-orange-400 [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-orange-300
-            ">
-              {selectedArticle.content ? (
-                <ReactMarkdown>{selectedArticle.content}</ReactMarkdown>
-              ) : (
-                <p>No detailed writeup available for this finding.</p>
-              )}
+
+            <h2 className="text-3xl md:text-4xl font-mono font-bold text-zinc-100 tracking-tighter">
+              {selectedArticle.title || "Untitled Report"}
+            </h2>
+            
+            <div className="flex items-center gap-4 text-zinc-500 font-mono text-[10px] uppercase pb-6 border-b border-zinc-800/80">
+              <span>Date: {selectedArticle.date || "Recent"}</span>
+              <span className={String(selectedArticle.reward || '').includes('$') ? 'text-emerald-400 font-bold bounty-shine' : 'text-orange-500'}>
+                Reward: {selectedArticle.reward || "Swag"}
+              </span>
             </div>
-          )}
-          
-          <div className="mt-20 pt-8 border-t border-zinc-900 font-mono text-[10px] text-zinc-400 text-center uppercase tracking-widest">
-            EOF (End of File)
           </div>
-        </div>
-      </motion.div>
+
+          <div className="w-full">
+            {selectedIsLocked ? (
+              <div
+                data-locked-finding-id={selectedId}
+                onClick={() => {
+                  if (isKeyArmed) handleOpenAccessRequest(selectedId);
+                }}
+                className={`flex flex-col items-center justify-center py-20 px-4 text-center border border-dashed mt-8 mb-8 transition-all duration-200 ${
+                  isDropTarget
+                    ? 'border-emerald-400 bg-emerald-950/25 shadow-[0_0_35px_rgba(52,211,153,0.2)] scale-[1.01]'
+                    : isKeyArmed
+                      ? 'border-orange-400/70 bg-orange-950/15 cursor-pointer hover:border-emerald-400 hover:bg-emerald-950/20'
+                      : 'border-red-900/50 bg-red-950/10'
+                }`}
+              >
+                <div
+                  className={`w-16 h-16 rounded-full flex items-center justify-center mb-6 transition-colors ${
+                    isDropTarget
+                      ? 'bg-emerald-500/20 border border-emerald-400/50'
+                      : isKeyArmed
+                        ? 'bg-orange-500/15 border border-orange-400/40 animate-pulse'
+                        : 'bg-red-500/10'
+                  }`}
+                >
+                  {isDropTarget ? (
+                    <KeyRound className="w-8 h-8 text-emerald-400" />
+                  ) : (
+                    <Lock className={`w-8 h-8 ${isKeyArmed ? 'text-orange-400' : 'text-red-500'}`} />
+                  )}
+                </div>
+                <h3 className={`font-mono text-2xl font-bold tracking-widest uppercase mb-4 ${isDropTarget ? 'text-emerald-400' : 'text-red-500'}`}>
+                  {isDropTarget ? 'Release Key to Request Access' : 'Classified Report'}
+                </h3>
+                <p className="font-mono text-zinc-400 max-w-md mx-auto text-sm leading-relaxed mb-6">
+                  ERROR: HTTP 403 FORBIDDEN.<br/><br/>
+                  This vulnerability report is currently under a Non-Disclosure Agreement (NDA) or the affected organization has not authorized public disclosure.
+                </p>
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-zinc-800 bg-zinc-950/90 font-mono text-[11px] text-zinc-400">
+                  <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" />
+                  <span>
+                    {isKeyArmed
+                      ? 'Key armed — tap here or drop key to request this report'
+                      : 'Drag the top-right keychain key here (or click the key) to request access'}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="markdown-body font-mono text-zinc-200 text-[14px] leading-relaxed 
+                [&>h2]:text-xl [&>h2]:font-bold [&>h2]:text-orange-400 [&>h2]:mb-6 [&>h2]:mt-12 [&>h2]:uppercase [&>h2]:border-b [&>h2]:border-zinc-800 [&>h2]:pb-2
+                [&>h3]:text-lg [&>h3]:font-bold [&>h3]:text-orange-500 [&>h3]:mb-4 [&>h3]:mt-8
+                [&>p]:mb-6 
+                [&>ul]:list-square [&>ul]:pl-6 [&>ul]:mb-6 [&>li]:mb-2 [&>li::marker]:text-orange-500
+                [&>pre]:bg-black [&>pre]:border [&>pre]:border-orange-900/50 [&>pre]:p-5 [&>pre]:overflow-x-auto [&>pre]:my-8 [&>pre]:font-mono [&>pre]:text-[12px] [&>pre]:text-orange-300 [&>pre]:shadow-[0_0_15px_rgba(249,115,22,0.05)]
+                [&>code]:bg-zinc-900 [&>code]:text-orange-400 [&>code]:px-1.5 [&>code]:py-0.5 [&>code]:border [&>code]:border-zinc-800 [&>code]:font-mono [&>code]:text-[12px]
+                [&>blockquote]:border-l-2 [&>blockquote]:border-orange-500 [&>blockquote]:pl-4 [&>blockquote]:italic [&>blockquote]:text-zinc-500
+                [&>a]:text-orange-400 [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-orange-300
+              ">
+                {selectedArticle.content ? (
+                  <ReactMarkdown>{selectedArticle.content}</ReactMarkdown>
+                ) : (
+                  <p>No detailed writeup available for this finding.</p>
+                )}
+              </div>
+            )}
+            
+            <div className="mt-20 pt-8 border-t border-zinc-900 font-mono text-[10px] text-zinc-400 text-center uppercase tracking-widest">
+              EOF (End of File)
+            </div>
+          </div>
+        </motion.div>
+        {renderAccessRequestModal()}
+      </>
     );
   }
 
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="p-6 md:p-10 w-full flex flex-col min-h-0 bg-black min-h-[calc(100vh-86px)]">
-      
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="relative p-6 md:p-10 w-full flex flex-col min-h-0 bg-black min-h-[calc(100vh-86px)]">
+      <FindingKeychain
+        isKeyArmed={isKeyArmed}
+        onToggleArm={() => setIsKeyArmed((prev) => !prev)}
+        lockedCount={lockedCount}
+        onUnlockTarget={handleOpenAccessRequest}
+        onHoverTargetChange={setHoveredLockId}
+        unlockNotice={requestNotice}
+      />
+
       {/* Terminal Header */}
       <div className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="flex flex-col gap-3">
-          <h2 className="text-3xl font-mono font-bold text-zinc-100 uppercase tracking-tighter">
+          <h2 className="text-3xl font-mono font-bold text-zinc-100 uppercase tracking-tighter pr-20 sm:pr-28">
             My Findings
           </h2>
           <div className="font-mono text-xs max-w-2xl leading-relaxed mt-3 flex flex-col gap-1.5 p-3 bg-zinc-900/40 border-l-2 border-orange-500 rounded-r-md">
@@ -775,10 +1224,21 @@ export function Findings() {
               const reward = f.reward || "Swag";
               const descText = f.description ? f.description : (f.content ? f.content.substring(0, 150).replace(/[#*`\n]/g, ' ').replace(/\s+/g, ' ').trim() + "..." : "No detailed description available.");
 
+              const findingId = getFindingId(f);
+              const rowLocked = isFindingLocked(f);
+              const isDropTarget = hoveredLockId === findingId;
+
               return (
                 <React.Fragment key={i}>
                   <tr 
-                    className="hover:bg-zinc-900/50 transition-colors group"
+                    data-locked-finding-id={rowLocked ? findingId : undefined}
+                    className={`transition-colors group ${
+                      isDropTarget
+                        ? 'bg-emerald-500/15 ring-1 ring-inset ring-emerald-400/70'
+                        : isKeyArmed && rowLocked
+                          ? 'bg-orange-500/5 hover:bg-emerald-500/10'
+                          : 'hover:bg-zinc-900/50'
+                    }`}
                   >
                     <td className="px-4 py-4 border-r border-zinc-800 text-zinc-400 text-center group-hover:text-orange-500 transition-colors">
                       {(actualIndex + 1).toString().padStart(2, '0')}
@@ -798,15 +1258,35 @@ export function Findings() {
                     <td className="px-4 py-4 border-r border-zinc-800 text-zinc-400 text-center">
                       {cvss}
                     </td>
-                    <td className="px-4 py-4 border-r border-zinc-800 text-orange-500 font-bold text-right tracking-wider group-hover:text-orange-400">
+                    <td className={`px-4 py-4 border-r border-zinc-800 font-bold text-right tracking-wider ${String(reward).includes('$') ? 'text-emerald-400 bounty-shine' : 'text-orange-500 group-hover:text-orange-400'}`}>
                       {reward}
                     </td>
                     <td className="px-4 py-4 text-center">
                       <button 
-                        onClick={() => setSelectedArticle(f)}
-                        className={`text-[9px] font-mono font-bold uppercase tracking-widest px-2.5 py-1.5 border transition-colors ${f.locked ? 'text-red-500 border-red-900/50 bg-red-950/10 hover:bg-red-950/30' : 'text-orange-500 border-orange-900/50 bg-orange-950/10 hover:bg-orange-950/30'}`}
+                        onClick={() => {
+                          if (rowLocked && isKeyArmed) {
+                            handleOpenAccessRequest(findingId);
+                          } else {
+                            setSelectedArticle(f);
+                          }
+                        }}
+                        className={`text-[9px] font-mono font-bold uppercase tracking-widest px-2.5 py-1.5 border transition-colors ${
+                          isDropTarget
+                            ? 'text-emerald-300 border-emerald-400 bg-emerald-500/20 shadow-[0_0_12px_rgba(52,211,153,0.4)]'
+                            : rowLocked
+                              ? isKeyArmed
+                                ? 'text-amber-300 border-amber-500/60 bg-amber-500/15 hover:bg-emerald-500/20 hover:text-emerald-300 hover:border-emerald-400 animate-pulse'
+                                : 'text-red-500 border-red-900/50 bg-red-950/10 hover:bg-red-950/30'
+                              : 'text-orange-500 border-orange-900/50 bg-orange-950/10 hover:bg-orange-950/30'
+                        }`}
                       >
-                        {f.locked ? 'Locked 🔒' : 'View ▸'}
+                        {isDropTarget
+                          ? 'Request 🔑'
+                          : rowLocked
+                            ? isKeyArmed
+                              ? 'Request 🔑'
+                              : 'Locked 🔒'
+                            : 'View ▸'}
                       </button>
                     </td>
                   </tr>
@@ -860,8 +1340,22 @@ export function Findings() {
           const reward = f.reward || "Swag";
           const descText = f.description ? f.description : (f.content ? f.content.substring(0, 150).replace(/[#*`\n]/g, ' ').replace(/\s+/g, ' ').trim() + "..." : "No detailed description available.");
 
+          const findingId = getFindingId(f);
+          const cardLocked = isFindingLocked(f);
+          const isDropTarget = hoveredLockId === findingId;
+
           return (
-            <div key={i} className="bg-[#050505] border border-zinc-800 rounded-lg overflow-hidden flex flex-col">
+            <div
+              key={i}
+              data-locked-finding-id={cardLocked ? findingId : undefined}
+              className={`bg-[#050505] border rounded-lg overflow-hidden flex flex-col transition-all duration-200 ${
+                isDropTarget
+                  ? 'border-emerald-400 shadow-[0_0_24px_rgba(52,211,153,0.28)] scale-[1.01]'
+                  : isKeyArmed && cardLocked
+                    ? 'border-orange-500/60'
+                    : 'border-zinc-800'
+              }`}
+            >
               <div className="p-4 border-b border-zinc-800 flex flex-col gap-3">
                 <div className="flex justify-between items-start gap-3">
                   <div className="font-mono text-zinc-300 font-bold text-sm leading-snug break-words">{title}</div>
@@ -883,7 +1377,7 @@ export function Findings() {
                   </div>
                   <div className="flex flex-col gap-1">
                     <span className="text-zinc-400 uppercase tracking-widest text-[9px]">Reward</span>
-                    <span className="text-orange-500 font-bold">{reward}</span>
+                    <span className={`font-bold ${String(reward).includes('$') ? 'text-emerald-400 bounty-shine' : 'text-orange-500'}`}>{reward}</span>
                   </div>
                 </div>
               </div>
@@ -897,10 +1391,30 @@ export function Findings() {
 
               <div className="p-3">
                 <button 
-                  onClick={() => setSelectedArticle(f)}
-                  className={`w-full text-[10px] font-mono font-bold uppercase tracking-widest py-2.5 border rounded-md transition-colors ${f.locked ? 'text-red-500 border-red-900/50 bg-red-950/10 hover:bg-red-950/30' : 'text-orange-500 border-orange-900/50 bg-orange-950/10 hover:bg-orange-950/30'}`}
+                  onClick={() => {
+                    if (cardLocked && isKeyArmed) {
+                      handleOpenAccessRequest(findingId);
+                    } else {
+                      setSelectedArticle(f);
+                    }
+                  }}
+                  className={`w-full text-[10px] font-mono font-bold uppercase tracking-widest py-2.5 border rounded-md transition-colors ${
+                    isDropTarget
+                      ? 'text-emerald-300 border-emerald-400 bg-emerald-500/20'
+                      : cardLocked
+                        ? isKeyArmed
+                          ? 'text-amber-300 border-amber-500/60 bg-amber-500/15 animate-pulse'
+                          : 'text-red-500 border-red-900/50 bg-red-950/10 hover:bg-red-950/30'
+                        : 'text-orange-500 border-orange-900/50 bg-orange-950/10 hover:bg-orange-950/30'
+                  }`}
                 >
-                  {f.locked ? 'Locked 🔒' : 'View Report ▸'}
+                  {isDropTarget
+                    ? 'Release Key to Request 🔑'
+                    : cardLocked
+                      ? isKeyArmed
+                        ? 'Tap to Request 🔑'
+                        : 'Locked 🔒'
+                      : 'View Report ▸'}
                 </button>
               </div>
             </div>
@@ -975,6 +1489,8 @@ export function Findings() {
           </div>
         </div>
       )}
+
+      {renderAccessRequestModal()}
     </motion.div>
   );
 }
@@ -1023,6 +1539,7 @@ export function Contact() {
       });
 
       if (response.ok) {
+        playCyberSuccessSound();
         setStatus('202 Accepted');
       } else {
         const resJson = await response.json().catch(() => ({}));
@@ -1090,6 +1607,7 @@ export function Contact() {
                     setVerifyState('verified');
                     const generatedToken = `gs-sec-${Math.random().toString(36).substring(2,15)}-${Date.now()}`;
                     setCaptchaToken(generatedToken);
+                    playCyberSuccessSound();
                   }, 1200);
                 }}
                 className={`flex items-center gap-2 sm:gap-3 cursor-pointer group bg-zinc-950 border rounded px-2 sm:px-3 py-2 sm:py-2.5 transition-colors ${verifyState === 'verified' ? 'border-orange-500/50' : 'border-zinc-800 hover:border-zinc-700'}`}
