@@ -2,6 +2,7 @@ import { Search, Home, Settings, Moon, Sun, Check, Monitor, Volume2, VolumeX, Me
 import { TabId } from '../types';
 import { useData } from '../context/DataContext';
 import { useEffect, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { getSafeHttpUrl } from '../utils/url';
 import { supabase, isSupabaseConfigured } from '../supabase';
@@ -196,89 +197,104 @@ export function Toolbar({
           </span>
         </a>
 
-        {/* Mobile Drawer Navigation Backdrop Overlay */}
-        {isMobileMenuOpen && (
-          <div 
-            onClick={() => setIsMobileMenuOpen(false)}
-            className="fixed inset-0 bg-black/70 backdrop-blur-md z-[60] sm:hidden transition-opacity duration-300"
-          />
-        )}
+        {/* Mobile Drawer Navigation Backdrop & Sidebar (portaled above Toolbar stacking context) */}
+        {typeof document !== 'undefined' &&
+          createPortal(
+            <AnimatePresence>
+              {isMobileMenuOpen && (
+                <>
+                  <motion.div
+                    key="mobile-nav-backdrop"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="no-global-scroll fixed inset-0 z-[110] bg-zinc-950/35 backdrop-blur-md sm:hidden"
+                  />
 
-        {/* Mobile Drawer Navigation Sidebar panel */}
-        <div 
-          className={`fixed top-0 bottom-0 left-0 w-[280px] bg-zinc-950 border-r border-zinc-800/80 z-[60] p-5 flex flex-col justify-between sm:hidden transition-transform duration-300 ease-out text-left ${
-            isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-          }`}
-        >
-          <div className="flex flex-col">
-            {/* Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-zinc-800 mb-4">
-              <div className="flex items-center gap-2 font-mono font-bold text-sm tracking-wide text-zinc-100">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(52,211,153,0.2)] animate-pulse" />
-                <span>GOWTHAM.SEC</span>
-              </div>
-              <button 
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="p-1 text-zinc-400 hover:text-orange-400 transition-colors focus:outline-none"
-                title="Close menu"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Diagnostic Console Subtitle */}
-            <div className="bg-zinc-900/50 border border-zinc-800 rounded px-2.5 py-1.5 font-mono text-[10px] text-zinc-500 mb-4 flex items-center justify-between">
-              <span className="text-zinc-500">SYSTEM CONSOLE: ACTIVE</span>
-              <span className="text-emerald-400 animate-pulse">● ONLINE</span>
-            </div>
-
-            {/* Navigation Tab Links with Index indicators */}
-            <div className="flex flex-col gap-1.5 overflow-y-auto max-h-[60vh] hide-scrollbar pr-1">
-              {tabs.map((tab, idx) => {
-                const isActive = activeTab === tab.id;
-                const stepNumber = String(idx + 1).padStart(2, '0');
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => {
-                      setActiveTab(tab.id);
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded font-mono text-xs transition-all text-left ${
-                      isActive 
-                        ? 'bg-orange-500/10 text-orange-400 border-l-2 border-orange-500 font-bold' 
-                        : 'text-zinc-400 hover:bg-zinc-900/50 hover:text-zinc-200 border-l-2 border-transparent'
-                    }`}
+                  <motion.div
+                    key="mobile-nav-drawer"
+                    initial={{ x: '-100%' }}
+                    animate={{ x: 0 }}
+                    exit={{ x: '-100%' }}
+                    transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+                    className="fixed top-0 bottom-0 left-0 z-[115] w-[280px] bg-zinc-950/92 backdrop-blur-xl border-r border-zinc-800/80 p-5 flex flex-col justify-between sm:hidden text-left shadow-2xl"
                   >
-                    <span className={isActive ? 'text-orange-500' : 'text-zinc-400'}>
-                      [{stepNumber}]
-                    </span>
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    <div className="flex flex-col">
+                      {/* Header */}
+                      <div className="flex items-center justify-between pb-4 border-b border-zinc-800 mb-4">
+                        <div className="flex items-center gap-2 font-mono font-bold text-sm tracking-wide text-zinc-100">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_0_3px_rgba(52,211,153,0.2)] animate-pulse" />
+                          <span>GOWTHAM.SEC</span>
+                        </div>
+                        <button
+                          onClick={() => setIsMobileMenuOpen(false)}
+                          className="p-1 text-zinc-400 hover:text-orange-400 transition-colors focus:outline-none"
+                          title="Close menu"
+                        >
+                          <X className="w-5 h-5" />
+                        </button>
+                      </div>
 
-          {/* Footer Contact Promo inside Mobile Drawer */}
-          <div className="border-t border-zinc-800 pt-4 mt-auto">
-            <a 
-              href="#contact" 
-              data-cyber-click="true"
-              onClick={(e) => {
-                e.preventDefault();
-                setActiveTab('contact');
-                setIsMobileMenuOpen(false);
-              }}
-              className="w-full relative inline-flex items-center justify-center p-0.5 overflow-hidden text-xs font-mono font-medium rounded-md group bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500 text-white shadow-[0_0_15px_rgba(249,115,22,0.3)]"
-            >
-              <span className="w-full text-center relative px-4 py-2 transition-all ease-in duration-75 bg-zinc-950 rounded-md group-hover:bg-zinc-900 font-bold tracking-wider uppercase text-[11px] flex items-center justify-center gap-1.5 text-orange-400 group-hover:text-orange-300">
-                <span>⚡</span>
-                <span>Hire Me / Contact</span>
-              </span>
-            </a>
-          </div>
-        </div>
+                      {/* Diagnostic Console Subtitle */}
+                      <div className="bg-zinc-900/50 border border-zinc-800 rounded px-2.5 py-1.5 font-mono text-[10px] text-zinc-500 mb-4 flex items-center justify-between">
+                        <span className="text-zinc-500">SYSTEM CONSOLE: ACTIVE</span>
+                        <span className="text-emerald-400 animate-pulse">● ONLINE</span>
+                      </div>
+
+                      {/* Navigation Tab Links with Index indicators */}
+                      <div className="flex flex-col gap-1.5 overflow-y-auto max-h-[60vh] hide-scrollbar pr-1">
+                        {tabs.map((tab, idx) => {
+                          const isActive = activeTab === tab.id;
+                          const stepNumber = String(idx + 1).padStart(2, '0');
+                          return (
+                            <button
+                              key={tab.id}
+                              onClick={() => {
+                                setActiveTab(tab.id);
+                                setIsMobileMenuOpen(false);
+                              }}
+                              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded font-mono text-xs transition-all text-left ${
+                                isActive
+                                  ? 'bg-orange-500/10 text-orange-400 border-l-2 border-orange-500 font-bold'
+                                  : 'text-zinc-400 hover:bg-zinc-900/50 hover:text-zinc-200 border-l-2 border-transparent'
+                              }`}
+                            >
+                              <span className={isActive ? 'text-orange-500' : 'text-zinc-400'}>
+                                [{stepNumber}]
+                              </span>
+                              <span>{tab.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Footer Contact Promo inside Mobile Drawer */}
+                    <div className="border-t border-zinc-800 pt-4 mt-auto">
+                      <a
+                        href="#contact"
+                        data-cyber-click="true"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          setActiveTab('contact');
+                          setIsMobileMenuOpen(false);
+                        }}
+                        className="w-full relative inline-flex items-center justify-center p-0.5 overflow-hidden text-xs font-mono font-medium rounded-md group bg-gradient-to-r from-orange-500 via-amber-500 to-yellow-500 text-white shadow-[0_0_15px_rgba(249,115,22,0.3)]"
+                      >
+                        <span className="w-full text-center relative px-4 py-2 transition-all ease-in duration-75 bg-zinc-950 rounded-md group-hover:bg-zinc-900 font-bold tracking-wider uppercase text-[11px] flex items-center justify-center gap-1.5 text-orange-400 group-hover:text-orange-300">
+                          <span>⚡</span>
+                          <span>Hire Me / Contact</span>
+                        </span>
+                      </a>
+                    </div>
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>,
+            document.documentElement
+          )}
 
         <div className="relative" ref={settingsRef}>
           <button 
