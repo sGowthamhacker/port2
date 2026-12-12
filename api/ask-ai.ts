@@ -6,12 +6,15 @@ import {
   selectModelFallbackChain,
   createThinkTagFilter,
   formatModelDisplayName,
+  getOpenRouterApiKeys,
+  isDailyFreeQuotaError,
   type ChatMessageInput,
   type ResponseStyle,
 } from '../lib/askAiWorkflow';
 import { getGeminiApiKey, streamGeminiFallback } from '../lib/geminiClient';
 
 const modelCooldownUntil = new Map<string, number>();
+const keyCooldownUntil = new Map<string, number>();
 const rateBuckets = new Map<string, number[]>();
 function isRateLimited(key: string, maxHits: number, windowMs: number): boolean {
   const now = Date.now();
@@ -74,9 +77,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(429).json({ error: 'Too many questions right now. Please wait a moment and try again.' });
   }
 
-  const openRouterKey = (process.env.OPENROUTER_API_KEY || '').trim();
+  const openRouterKeys = getOpenRouterApiKeys();
   const geminiKey = getGeminiApiKey();
-  if (!openRouterKey && !geminiKey) {
+  if (openRouterKeys.length === 0 && !geminiKey) {
     return res.status(503).json({
       error: 'AskAI is not configured yet. Please add an AI API key in the server environment secrets.',
     });
@@ -150,7 +153,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const cooledModels = plannedModels.filter(
       (m) => m !== 'openrouter/free' && (modelCooldownUntil.get(m) || 0) > nowMs
     );
-    const candidateModels = openRouterKey ? [...healthyModels, ...cooledModels] : [];
+    const candidateModels = openRouterKeys.length > 0 ? [...healthyModels, ...cooledModels] : [];
+
+    const healthyKeys = openRouterKeys.filter((k) => (keyCooldownUntil.get(k) || 0) <= nowMs);
+    const cooledKeys = openRouterKeys.filter((k) => (keyCooldownUntil.get(k) || 0) > nowMs);
+    const orderedKeys = [...healthyKeys, ...cooledKeys];
 
     let clientDisconnected = false;
     let activeAttemptCtrl: AbortController | null = null;
@@ -175,8 +182,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let lastErrorMsg = 'OpenRouter request failed.';
     let completedStream = false;
 
-    for (const targetModel of candidateModels) {
-      if (clientDisconnected) break;
+    for (const activeOpenRouterKey of orderedKeys) {
+      if (clientDisconnected || completedStream) break;
+
+      for (const targetModel of candidateModels) {
+        if (clientDisconnected) break;
 
       const attemptCtrl = new AbortController();
       activeAttemptCtrl = attemptCtrl;
@@ -187,7 +197,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           method: 'POST',
           signal: attemptCtrl.signal,
           headers: {
-            Authorization: `Bearer ${openRouterKey}`,
+            Authorization: `Bearer ${activeOpenRouterKey}`,
             'Content-Type': 'application/json',
             'HTTP-Referer': (process.env.APP_URL || 'https://gowthamsecs.vercel.app').trim(),
             'X-Title': 'Gowtham.sec Portfolio AskAI',
@@ -206,15 +216,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const errJson = await attempt.json().catch(() => null);
           lastErrorMsg = errJson?.error?.message || `OpenRouter error (${attempt.status})`;
 
+          if (attempt.status === 401 || attempt.status === 403) {
+            keyCooldownUntil.set(activeOpenRouterKey, Date.now() + 10 * 60_000);
+            break;
+          }
+          if (attempt.status === 429 && isDailyFreeQuotaError(lastErrorMsg)) {
+            keyCooldownUntil.set(activeOpenRouterKey, Date.now() + 5 * 60_000);
+            break;
+          }
           if (attempt.status === 429 && targetModel !== 'openrouter/free') {
             modelCooldownUntil.set(targetModel, Date.now() + 45_000);
-          }
-          if (attempt.status === 401 || attempt.status === 403) {
-            break;
           }
           continue;
         }
 
+        keyCooldownUntil.delete(activeOpenRouterKey);
         modelCooldownUntil.delete(targetModel);
 
         const reader = attempt.body.getReader();
@@ -291,6 +307,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         if (clientDisconnected) break;
         if (streamErroredBeforeTokens || !emittedAnyToken) {
+          if (lastErrorStatus === 429 && isDailyFreeQuotaError(lastErrorMsg)) {
+            keyCooldownUntil.set(activeOpenRouterKey, Date.now() + 5 * 60_000);
+            break;
+          }
           continue;
         }
 
@@ -315,6 +335,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (activeAttemptCtrl === attemptCtrl) {
           activeAttemptCtrl = null;
         }
+      }
       }
     }
 

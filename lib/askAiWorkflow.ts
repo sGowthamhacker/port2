@@ -1869,3 +1869,32 @@ export function formatModelDisplayName(rawModel?: string): string {
     .trim();
 }
 
+export function getOpenRouterApiKeys(): string[] {
+  const combined = [
+    process.env.OPENROUTER_API_KEYS || '',
+    process.env.OPENROUTER_API_KEY || '',
+  ].join(',');
+
+  const seen = new Set<string>();
+  const keys: string[] = [];
+  for (const part of combined.split(/[\s,;]+/)) {
+    const clean = part.trim().replace(/^["']|["']$/g, '');
+    if (!clean || clean === 'placeholder' || clean.startsWith('MY_')) continue;
+    if (!seen.has(clean)) {
+      seen.add(clean);
+      keys.push(clean);
+    }
+  }
+  return keys;
+}
+
+export function isDailyFreeQuotaError(message?: string): boolean {
+  if (!message || typeof message !== 'string') return false;
+  const lower = message.toLowerCase();
+  return (
+    lower.includes('free-models-per-day') ||
+    lower.includes('free daily limit') ||
+    lower.includes('add 10 credits')
+  );
+}
+
