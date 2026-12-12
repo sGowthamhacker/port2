@@ -3,10 +3,10 @@ import type { ChatMessageInput } from './askAiWorkflow.js';
 
 const GEMINI_FALLBACK_MODELS: Array<{
   model: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite';
-  thinkingLevel: ThinkingLevel;
+  thinkingLevelKey: 'LOW' | 'MINIMAL';
 }> = [
-  { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
-  { model: 'gemini-3.5-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
+  { model: 'gemini-4-hydrogen', thinkingLevelKey: 'LOW' },
+  { model: 'gemini-3.5-flash-lite', thinkingLevelKey: 'MINIMAL' },
 ];
 
 export function getGeminiApiKey(): string {
@@ -50,43 +50,70 @@ export async function streamGeminiFallback(params: {
       return { ok: false, status: 499, errorMessage: 'Request aborted.' };
     }
 
-    try {
-      const responseStream = await ai.models.generateContentStream({
-        model: target.model,
-        contents,
-        config: {
-          systemInstruction: systemPrompt,
-          thinkingConfig: { thinkingLevel: target.thinkingLevel },
-          abortSignal: signal,
-        },
-      });
+    const resolvedLevel = ThinkingLevel?.[target.thinkingLevelKey];
+    const configVariants = resolvedLevel
+      ? [
+          {
+            systemInstruction: systemPrompt,
+            thinkingConfig: { thinkingLevel: resolvedLevel },
+            abortSignal: signal,
+          },
+          {
+            systemInstruction: systemPrompt,
+            abortSignal: signal,
+          },
+        ]
+      : [
+          {
+            systemInstruction: systemPrompt,
+            abortSignal: signal,
+          },
+        ];
 
-      let emitted = false;
-      for await (const chunk of responseStream) {
-        if (signal?.aborted) break;
-        const text = chunk.text;
-        if (typeof text === 'string' && text.length > 0) {
-          if (!emitted) {
-            onStart?.(target.model);
+    for (let vIdx = 0; vIdx < configVariants.length; vIdx++) {
+      if (signal?.aborted) {
+        return { ok: false, status: 499, errorMessage: 'Request aborted.' };
+      }
+
+      try {
+        const responseStream = await ai.models.generateContentStream({
+          model: target.model,
+          contents,
+          config: configVariants[vIdx],
+        });
+
+        let emitted = false;
+        for await (const chunk of responseStream) {
+          if (signal?.aborted) break;
+          const text = chunk.text;
+          if (typeof text === 'string' && text.length > 0) {
+            if (!emitted) {
+              onStart?.(target.model);
+            }
+            onToken(text);
+            emitted = true;
           }
-          onToken(text);
-          emitted = true;
         }
-      }
 
-      if (emitted) {
-        return { ok: true, model: target.model };
-      }
-      lastStatus = 502;
-      lastError = `${target.model} returned an empty response.`;
-    } catch (err: any) {
-      if (err?.name === 'AbortError' || signal?.aborted) {
-        return { ok: false, status: 504, errorMessage: 'Request timed out.' };
-      }
-      const status = Number(err?.status || err?.code);
-      lastStatus = Number.isFinite(status) && status >= 400 ? status : 503;
-      lastError = err?.message || `Gemini fallback failed (${target.model})`;
-      if (lastStatus === 400 || lastStatus === 401 || lastStatus === 403) {
+        if (emitted) {
+          return { ok: true, model: target.model };
+        }
+        lastStatus = 502;
+        lastError = `${target.model} returned an empty response.`;
+        break;
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || signal?.aborted) {
+          return { ok: false, status: 504, errorMessage: 'Request timed out.' };
+        }
+        const status = Number(err?.status || err?.code);
+        lastStatus = Number.isFinite(status) && status >= 400 ? status : 503;
+        lastError = err?.message || `Gemini fallback failed (${target.model})`;
+        if (lastStatus === 400 && vIdx === 0 && configVariants.length > 1) {
+          continue;
+        }
+        if (lastStatus === 401 || lastStatus === 403) {
+          return { ok: false, status: lastStatus, errorMessage: lastError };
+        }
         break;
       }
     }
@@ -94,3 +121,4 @@ export async function streamGeminiFallback(params: {
 
   return { ok: false, status: lastStatus, errorMessage: lastError };
 }
+

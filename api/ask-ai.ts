@@ -54,38 +54,38 @@ async function loadPortfolioContext(fallbackSnapshot: unknown): Promise<Record<s
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  const allowedOrigin = (process.env.APP_URL || '').trim();
-  if (allowedOrigin && req.headers.origin === allowedOrigin) {
-    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
-    res.setHeader('Vary', 'Origin');
-  }
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method Not Allowed' });
-  }
-
-  const clientIp =
-    (typeof req.headers['x-forwarded-for'] === 'string'
-      ? req.headers['x-forwarded-for'].split(',')[0].trim()
-      : '') || 'unknown';
-  if (isRateLimited(`askai:${clientIp}`, 25, 60 * 1000)) {
-    return res.status(429).json({ error: 'Too many questions right now. Please wait a moment and try again.' });
-  }
-
-  const openRouterKeys = getOpenRouterApiKeys();
-  const geminiKey = getGeminiApiKey();
-  if (openRouterKeys.length === 0 && !geminiKey) {
-    return res.status(503).json({
-      error: 'AskAI is not configured yet. Please add an AI API key in the server environment secrets.',
-    });
-  }
-
   try {
+    const allowedOrigin = (process.env.APP_URL || '').trim();
+    if (allowedOrigin && req.headers?.origin === allowedOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+      res.setHeader('Vary', 'Origin');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+    if (req.method === 'OPTIONS') {
+      return res.status(200).end();
+    }
+    if (req.method !== 'POST') {
+      return res.status(405).json({ error: 'Method Not Allowed' });
+    }
+
+    const clientIp =
+      (typeof req.headers?.['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0].trim()
+        : '') || 'unknown';
+    if (isRateLimited(`askai:${clientIp}`, 25, 60 * 1000)) {
+      return res.status(429).json({ error: 'Too many questions right now. Please wait a moment and try again.' });
+    }
+
+    const openRouterKeys = getOpenRouterApiKeys();
+    const geminiKey = getGeminiApiKey();
+    if (openRouterKeys.length === 0 && !geminiKey) {
+      return res.status(503).json({
+        error: 'AskAI is not configured yet. Please add an AI API key in the server environment secrets.',
+      });
+    }
+
     const rawBody =
       typeof req.body === 'string'
         ? (() => {
@@ -171,12 +171,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     let clientDisconnected = false;
     let activeAttemptCtrl: AbortController | null = null;
-    res.on('close', () => {
-      if (!res.writableEnded) {
-        clientDisconnected = true;
-        activeAttemptCtrl?.abort();
-      }
-    });
+    if (typeof (res as any).on === 'function') {
+      (res as any).on('close', () => {
+        if (!res.writableEnded) {
+          clientDisconnected = true;
+          activeAttemptCtrl?.abort();
+        }
+      });
+    }
 
     let sseStarted = false;
     const ensureSseHeaders = () => {
@@ -200,7 +202,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const attemptCtrl = new AbortController();
       activeAttemptCtrl = attemptCtrl;
-      const attemptTimeout = setTimeout(() => attemptCtrl.abort(), 14000);
+      const attemptTimeout = setTimeout(() => attemptCtrl.abort(), 9000);
 
       try {
         const attempt = await fetch('https://openrouter.ai/api/v1/chat/completions', {
