@@ -12,7 +12,6 @@ import {
   createThinkTagFilter,
   formatModelDisplayName,
   getOpenRouterApiKeys,
-  isDailyFreeQuotaError,
   type ResponseStyle,
 } from "./lib/askAiWorkflow";
 import { getGeminiApiKey, streamGeminiFallback } from "./lib/geminiClient";
@@ -1017,9 +1016,17 @@ async function startServer() {
         for (const targetModel of candidateModels) {
           if (clientDisconnected) break;
 
+          const maxAttemptsForModel = targetModel === "openrouter/free" ? 2 : 1;
+          for (let modelAttempt = 0; modelAttempt < maxAttemptsForModel; modelAttempt++) {
+            if (clientDisconnected) break;
+            if (modelAttempt > 0) {
+              await new Promise((r) => setTimeout(r, 250));
+            }
+
         const attemptCtrl = new AbortController();
         activeAttemptCtrl = attemptCtrl;
-        const attemptTimeout = setTimeout(() => attemptCtrl.abort(), 14000);
+        const timeoutMs = targetModel === "openrouter/free" ? 20000 : 12000;
+        const attemptTimeout = setTimeout(() => attemptCtrl.abort(), timeoutMs);
 
         try {
           const attempt = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -1047,10 +1054,7 @@ async function startServer() {
 
             if (attempt.status === 401 || attempt.status === 403) {
               keyCooldownUntil.set(activeOpenRouterKey, Date.now() + 10 * 60_000);
-              break;
-            }
-            if (attempt.status === 429 && isDailyFreeQuotaError(lastErrorMsg)) {
-              keyCooldownUntil.set(activeOpenRouterKey, Date.now() + 5 * 60_000);
+              modelAttempt = maxAttemptsForModel;
               break;
             }
             if (attempt.status === 429 && targetModel !== "openrouter/free") {
@@ -1116,6 +1120,7 @@ async function startServer() {
                   if (cleanDelta.length > 0) {
                     ensureSseHeaders();
                     if (!emittedAnyToken) {
+                      clearTimeout(attemptTimeout);
                       res.write(
                         `data: ${JSON.stringify({ model: formatModelDisplayName(resolvedModelId) })}\n\n`
                       );
@@ -1137,10 +1142,6 @@ async function startServer() {
 
           if (clientDisconnected) break;
           if (streamErroredBeforeTokens || !emittedAnyToken) {
-            if (lastErrorStatus === 429 && isDailyFreeQuotaError(lastErrorMsg)) {
-              keyCooldownUntil.set(activeOpenRouterKey, Date.now() + 5 * 60_000);
-              break;
-            }
             continue;
           }
 
@@ -1166,6 +1167,10 @@ async function startServer() {
             activeAttemptCtrl = null;
           }
         }
+          }
+          if (lastErrorStatus === 401 || lastErrorStatus === 403) {
+            break;
+          }
         }
       }
 

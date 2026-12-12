@@ -10,7 +10,12 @@ const GEMINI_FALLBACK_MODELS: Array<{
 ];
 
 export function getGeminiApiKey(): string {
-  const key = (process.env.GEMINI_API_KEY || '').trim();
+  const raw =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    '';
+  const key = raw.trim().replace(/^["']|["']$/g, '');
   if (!key || key === 'MY_GEMINI_API_KEY' || key === 'placeholder') return '';
   return key;
 }
