@@ -1870,19 +1870,40 @@ export function formatModelDisplayName(rawModel?: string): string {
 }
 
 export function getOpenRouterApiKeys(): string[] {
-  const combined = [
+  const candidates: string[] = [
     process.env.OPENROUTER_API_KEYS || '',
     process.env.OPENROUTER_API_KEY || '',
-  ].join(',');
+    process.env.OPENROUTER_KEYS || '',
+    process.env.OPENROUTER_KEY || '',
+  ];
+
+  for (const [envName, envVal] of Object.entries(process.env)) {
+    if (
+      typeof envVal === 'string' &&
+      envVal.trim() &&
+      /^OPENROUTER_(?:API_)?KEYS?(?:_\d+)?$/i.test(envName) &&
+      envName !== 'OPENROUTER_API_KEYS' &&
+      envName !== 'OPENROUTER_API_KEY' &&
+      envName !== 'OPENROUTER_KEYS' &&
+      envName !== 'OPENROUTER_KEY'
+    ) {
+      candidates.push(envVal);
+    }
+  }
 
   const seen = new Set<string>();
   const keys: string[] = [];
-  for (const part of combined.split(/[\s,;]+/)) {
-    const clean = part.trim().replace(/^["']|["']$/g, '');
-    if (!clean || clean === 'placeholder' || clean.startsWith('MY_')) continue;
-    if (!seen.has(clean)) {
-      seen.add(clean);
-      keys.push(clean);
+  for (const raw of candidates) {
+    const normalized = raw.replace(/[\[\]]/g, ' ');
+    for (const part of normalized.split(/[\s,;]+/)) {
+      const clean = part.trim().replace(/^["'`]+|["'`]+$/g, '');
+      if (!clean || clean === 'placeholder' || clean.startsWith('MY_') || clean.length < 10) {
+        continue;
+      }
+      if (!seen.has(clean)) {
+        seen.add(clean);
+        keys.push(clean);
+      }
     }
   }
   return keys;

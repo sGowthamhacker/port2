@@ -14,7 +14,7 @@ import {
   getOpenRouterApiKeys,
   type ResponseStyle,
 } from "./lib/askAiWorkflow";
-import { getGeminiApiKey, streamGeminiFallback } from "./lib/geminiClient";
+import { getGeminiApiKeys, streamGeminiFallback } from "./lib/geminiClient";
 
 const SESSION_SECRET = (() => {
   const explicit = (process.env.ADMIN_SESSION_SECRET || "").trim();
@@ -879,8 +879,8 @@ async function startServer() {
     }
 
     const openRouterKeys = getOpenRouterApiKeys();
-    const geminiKey = getGeminiApiKey();
-    if (openRouterKeys.length === 0 && !geminiKey) {
+    const geminiKeys = getGeminiApiKeys();
+    if (openRouterKeys.length === 0 && geminiKeys.length === 0) {
       return res.status(503).json({
         error: "AskAI is not configured yet. Add an AI API key in server Secrets.",
       });
@@ -1008,6 +1008,8 @@ async function startServer() {
 
       let lastErrorStatus = 500;
       let lastErrorMsg = "OpenRouter request failed.";
+      let lastOpenRouterStatus: number | null = null;
+      let lastGeminiStatus: number | null = null;
       let completedStream = false;
 
       for (const activeOpenRouterKey of orderedKeys) {
@@ -1178,42 +1180,52 @@ async function startServer() {
         return res.end();
       }
 
-      if (!completedStream && geminiKey && !clientDisconnected) {
-        const geminiCtrl = new AbortController();
-        activeAttemptCtrl = geminiCtrl;
-        const geminiTimeout = setTimeout(() => geminiCtrl.abort(), 20000);
-        try {
-          const geminiResult = await streamGeminiFallback({
-            apiKey: geminiKey,
-            systemPrompt,
-            cleanMessages,
-            signal: geminiCtrl.signal,
-            onStart: (geminiModel) => {
+      if (openRouterKeys.length > 0 && !completedStream) {
+        lastOpenRouterStatus = lastErrorStatus;
+      }
+
+      if (!completedStream && geminiKeys.length > 0 && !clientDisconnected) {
+        for (const activeGeminiKey of geminiKeys) {
+          if (clientDisconnected || completedStream) break;
+          const geminiCtrl = new AbortController();
+          activeAttemptCtrl = geminiCtrl;
+          const geminiTimeout = setTimeout(() => geminiCtrl.abort(), 20000);
+          try {
+            const geminiResult = await streamGeminiFallback({
+              apiKey: activeGeminiKey,
+              systemPrompt,
+              cleanMessages,
+              signal: geminiCtrl.signal,
+              onStart: (geminiModel) => {
+                ensureSseHeaders();
+                res.write(
+                  `data: ${JSON.stringify({ model: formatModelDisplayName(geminiModel) })}\n\n`
+                );
+              },
+              onToken: (token) => {
+                ensureSseHeaders();
+                res.write(`data: ${JSON.stringify({ token })}\n\n`);
+              },
+            });
+            if (geminiResult.ok && !clientDisconnected) {
+              const usedModelName = formatModelDisplayName(geminiResult.model);
               ensureSseHeaders();
               res.write(
-                `data: ${JSON.stringify({ model: formatModelDisplayName(geminiModel) })}\n\n`
+                `data: ${JSON.stringify({ done: true, model: usedModelName, suggestions })}\n\n`
               );
-            },
-            onToken: (token) => {
-              ensureSseHeaders();
-              res.write(`data: ${JSON.stringify({ token })}\n\n`);
-            },
-          });
-          if (geminiResult.ok && !clientDisconnected) {
-            const usedModelName = formatModelDisplayName(geminiResult.model);
-            ensureSseHeaders();
-            res.write(
-              `data: ${JSON.stringify({ done: true, model: usedModelName, suggestions })}\n\n`
-            );
-            completedStream = true;
-            return res.end();
-          }
-          if (geminiResult.status) lastErrorStatus = geminiResult.status;
-          if (geminiResult.errorMessage) lastErrorMsg = geminiResult.errorMessage;
-        } finally {
-          clearTimeout(geminiTimeout);
-          if (activeAttemptCtrl === geminiCtrl) {
-            activeAttemptCtrl = null;
+              completedStream = true;
+              return res.end();
+            }
+            if (geminiResult.status) {
+              lastGeminiStatus = geminiResult.status;
+              lastErrorStatus = geminiResult.status;
+            }
+            if (geminiResult.errorMessage) lastErrorMsg = geminiResult.errorMessage;
+          } finally {
+            clearTimeout(geminiTimeout);
+            if (activeAttemptCtrl === geminiCtrl) {
+              activeAttemptCtrl = null;
+            }
           }
         }
       }
@@ -1223,19 +1235,28 @@ async function startServer() {
       }
 
       if (!completedStream) {
-        console.error("AskAI all fallback models failed:", lastErrorStatus, lastErrorMsg);
+        const diagnostics = {
+          openRouterKeys: openRouterKeys.length,
+          geminiKeys: geminiKeys.length,
+          openRouterStatus: lastOpenRouterStatus,
+          geminiStatus: lastGeminiStatus,
+        };
+        console.error("AskAI all fallback models failed:", diagnostics, lastErrorMsg);
         if (lastErrorStatus === 401 || lastErrorStatus === 403) {
           return res.status(503).json({
             error: "AskAI service credentials need attention. Please contact the site owner.",
+            diagnostics,
           });
         }
         if (lastErrorStatus === 429) {
           return res.status(429).json({
             error: "All AI models are currently rate-limited. Please try again in a few moments.",
+            diagnostics,
           });
         }
         return res.status(503).json({
           error: "All AI models are temporarily busy right now. Please try again shortly.",
+          diagnostics,
         });
       }
     } catch (err: any) {

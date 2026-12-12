@@ -9,15 +9,51 @@ const GEMINI_FALLBACK_MODELS: Array<{
   { model: 'gemini-3.5-flash-lite', thinkingLevelKey: 'MINIMAL' },
 ];
 
+export function getGeminiApiKeys(): string[] {
+  const candidates: string[] = [
+    process.env.GEMINI_API_KEYS || '',
+    process.env.GEMINI_API_KEY || '',
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY || '',
+    process.env.GOOGLE_API_KEY || '',
+    process.env.GEMINI_KEY || '',
+  ];
+
+  for (const [envName, envVal] of Object.entries(process.env)) {
+    if (
+      typeof envVal === 'string' &&
+      envVal.trim() &&
+      /^(?:GEMINI|GOOGLE_GENERATIVE_AI|GOOGLE)_(?:API_)?KEYS?(?:_\d+)?$/i.test(envName)
+    ) {
+      candidates.push(envVal);
+    }
+  }
+
+  const seen = new Set<string>();
+  const keys: string[] = [];
+  for (const raw of candidates) {
+    const normalized = raw.replace(/[\[\]]/g, ' ');
+    for (const part of normalized.split(/[\s,;]+/)) {
+      const clean = part.trim().replace(/^["'`]+|["'`]+$/g, '');
+      if (
+        !clean ||
+        clean === 'MY_GEMINI_API_KEY' ||
+        clean === 'placeholder' ||
+        clean.startsWith('MY_') ||
+        clean.length < 10
+      ) {
+        continue;
+      }
+      if (!seen.has(clean)) {
+        seen.add(clean);
+        keys.push(clean);
+      }
+    }
+  }
+  return keys;
+}
+
 export function getGeminiApiKey(): string {
-  const raw =
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
-    '';
-  const key = raw.trim().replace(/^["']|["']$/g, '');
-  if (!key || key === 'MY_GEMINI_API_KEY' || key === 'placeholder') return '';
-  return key;
+  return getGeminiApiKeys()[0] || '';
 }
 
 export function createGeminiServerClient(apiKey: string): GoogleGenAI {
