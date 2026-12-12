@@ -1,5 +1,5 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-import type { ChatMessageInput } from './askAiWorkflow';
+import type { ChatMessageInput } from './askAiWorkflow.js';
 
 const GEMINI_FALLBACK_MODELS: Array<{
   model: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite';

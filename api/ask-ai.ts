@@ -10,8 +10,8 @@ import {
   isDailyFreeQuotaError,
   type ChatMessageInput,
   type ResponseStyle,
-} from '../lib/askAiWorkflow';
-import { getGeminiApiKey, streamGeminiFallback } from '../lib/geminiClient';
+} from '../lib/askAiWorkflow.js';
+import { getGeminiApiKey, streamGeminiFallback } from '../lib/geminiClient.js';
 
 const modelCooldownUntil = new Map<string, number>();
 const keyCooldownUntil = new Map<string, number>();
@@ -86,7 +86,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const body = req.body || {};
+    const rawBody =
+      typeof req.body === 'string'
+        ? (() => {
+            try {
+              return JSON.parse(req.body);
+            } catch {
+              return {};
+            }
+          })()
+        : req.body;
+    const body = rawBody && typeof rawBody === 'object' ? rawBody : {};
     const rawMessages = Array.isArray(body.messages) ? body.messages : [];
     const cleanMessages: ChatMessageInput[] = rawMessages
       .filter(
