@@ -7,6 +7,7 @@ import { Dashboard, About, Findings, Contact } from './panels/CorePanels';
 import { Skills, Projects, Certs, Tech } from './panels/ToolPanels';
 import { Education, Blog } from './panels/MiscPanels';
 import { AdminPanel } from './panels/AdminPanel';
+import { AskAI } from './panels/AskAIPanel';
 import { motion, AnimatePresence } from 'motion/react';
 import { useHistoryModal } from './hooks/useHistoryModal';
 import { installGlobalCyberClickAudio } from './utils/cyberAudio';
@@ -22,6 +23,7 @@ const TAB_ORDER: TabId[] = [
   'proxy',
   'extender',
   'contact',
+  'askai',
   'admin'
 ];
 
@@ -36,6 +38,7 @@ const TAB_LABELS: Record<TabId, string> = {
   proxy: 'Findings',
   extender: 'Blog',
   contact: 'Contact',
+  askai: 'AskAI',
   admin: 'Admin'
 };
 
@@ -215,8 +218,7 @@ export default function App() {
       const viewportHeight = Math.max(clientHeight, innerHeight);
       const docHeight = Math.max(
         scrollingEl?.scrollHeight || 0,
-        document.documentElement.scrollHeight || 0,
-        document.body.scrollHeight || 0
+        document.documentElement.scrollHeight || 0
       );
       const atBottom = Math.ceil(scrollTop + viewportHeight) >= docHeight - 24;
       const atTop = scrollTop <= 16;
@@ -412,7 +414,8 @@ export default function App() {
 
       const { scrollTop, viewportHeight, docHeight, atBottom, atTop, hasVerticalScrollbar } = getScrollMetrics();
       const DEAD_ZONE = 6;
-      const touchThreshold = Math.min(105, Math.max(70, viewportHeight * 0.12));
+      const effectiveViewportHeight = window.visualViewport?.height || viewportHeight;
+      const touchThreshold = Math.min(105, Math.max(70, effectiveViewportHeight * 0.12));
       const currentIdx = TAB_ORDER.indexOf(activeTabRef.current);
       const nextTab = TAB_ORDER[currentIdx + 1];
       const canGoNext = currentIdx >= 0 && currentIdx < TAB_ORDER.length - 1 && nextTab !== 'admin';
@@ -627,6 +630,7 @@ export default function App() {
       case 'comparer': return <ErrorBoundary fallbackTitle="HTTP 500: Comparer Experience Interrupted"><Education /></ErrorBoundary>;
       case 'extender': return <ErrorBoundary fallbackTitle="HTTP 500: Extender Blog Interrupted"><Blog /></ErrorBoundary>;
       case 'contact': return <ErrorBoundary fallbackTitle="HTTP 500: Contact Interface Interrupted"><Contact /></ErrorBoundary>;
+      case 'askai': return <ErrorBoundary fallbackTitle="HTTP 500: AskAI Agent Interrupted"><AskAI setActiveTab={handleTabChange} /></ErrorBoundary>;
       case 'admin': return <ErrorBoundary fallbackTitle="HTTP 500: Admin Panel Interrupted"><AdminPanel /></ErrorBoundary>;
       default: return <ErrorBoundary fallbackTitle="HTTP 500: Dashboard Interrupted"><Dashboard setActiveTab={handleTabChange} /></ErrorBoundary>;
     }

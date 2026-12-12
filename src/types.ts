@@ -1,4 +1,4 @@
-export type TabId = 'dashboard' | 'target' | 'proxy' | 'intruder' | 'repeater' | 'sequencer' | 'decoder' | 'comparer' | 'extender' | 'contact' | 'admin';
+export type TabId = 'dashboard' | 'target' | 'proxy' | 'intruder' | 'repeater' | 'sequencer' | 'decoder' | 'comparer' | 'extender' | 'contact' | 'askai' | 'admin';
 
 export interface Finding {
   method: string;

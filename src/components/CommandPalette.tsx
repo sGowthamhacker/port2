@@ -12,7 +12,8 @@ const cmdItems: {label: string, id: TabId}[] = [
   {label:"Experience", id:"sequencer"},
   {label:"Findings", id:"proxy"},
   {label:"Blog", id:"extender"},
-  {label:"Contact", id:"contact"}
+  {label:"Contact", id:"contact"},
+  {label:"AskAI", id:"askai"}
 ];
 
 export function CommandPalette({ 

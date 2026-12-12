@@ -10,6 +10,7 @@ import { FindingKeychain } from '../components/FindingKeychain';
 import { useHistoryModal } from '../hooks/useHistoryModal';
 import { getSafeHttpUrl, getSafeMediaUrl } from '../utils/url';
 import { playCyberSuccessSound } from '../utils/cyberAudio';
+import { getAppZoom } from '../utils/viewportScale';
 
 export const Eyebrow = ({ children }: { children: React.ReactNode }) => (
   <div className="font-mono text-[11px] text-orange-400 tracking-[1.5px] uppercase mb-4 flex gap-2">
@@ -1469,15 +1470,19 @@ export function Findings() {
       </div>
 
       {/* Fixed Mouse-Tracking Tooltip Overlay with Delay */}
-      {hoveredDesc && (
-        <div 
-          className="fixed z-[9999] pointer-events-none w-max max-w-[90vw] md:max-w-5xl bg-[#050505] border border-zinc-700/80 shadow-[0_0_80px_rgba(0,0,0,0.9)] p-4 rounded-md text-left"
-          style={{ 
-            left: 0, 
-            top: 0,
-            transform: `translate(clamp(16px, ${mousePos.x + 16}px, calc(100vw - 100% - 16px)), clamp(16px, ${mousePos.y + 16}px, calc(100vh - 100% - 16px)))`,
-          }}
-        >
+      {hoveredDesc && (() => {
+        const z = getAppZoom();
+        const x = mousePos.x / z;
+        const y = mousePos.y / z;
+        return (
+          <div 
+            className="fixed z-[9999] pointer-events-none w-max max-w-[90vw] md:max-w-5xl bg-[#050505] border border-zinc-700/80 shadow-[0_0_80px_rgba(0,0,0,0.9)] p-4 rounded-md text-left"
+            style={{ 
+              left: 0, 
+              top: 0,
+              transform: `translate(clamp(16px, ${x + 16}px, calc(100vw / ${z} - 100% - 16px)), clamp(16px, ${y + 16}px, calc(100vh / ${z} - 100% - 16px)))`,
+            }}
+          >
           <div className="text-orange-400 font-bold mb-2 uppercase tracking-widest text-[10px] flex items-center gap-2 border-b border-zinc-800/80 pb-2">
             <span className="w-2 h-2 rounded-full bg-orange-500/20 flex items-center justify-center">
               <span className="w-1 h-1 rounded-full bg-orange-500 animate-pulse"></span>
@@ -1487,8 +1492,9 @@ export function Findings() {
           <div className="text-[11px] text-zinc-300 font-mono leading-relaxed whitespace-pre-wrap break-words">
             {hoveredDesc}
           </div>
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {renderAccessRequestModal()}
     </motion.div>

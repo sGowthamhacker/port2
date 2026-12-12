@@ -7,6 +7,13 @@ import {
   playKeychainTargetLockSound,
   playKeychainReleaseSound,
 } from '../utils/cyberAudio';
+import {
+  measureViewportMapping,
+  viewportPointToPortal,
+  portalPointToViewport,
+  elementRectToViewport,
+  ViewportMapping,
+} from '../utils/viewportScale';
 
 interface FindingKeychainProps {
   isKeyArmed: boolean;
@@ -99,6 +106,7 @@ export const FindingKeychain = memo(function FindingKeychain({
   const ropeInnerRef = useRef<SVGPathElement>(null);
   const keyGroupRef = useRef<HTMLDivElement>(null);
 
+  const bodyProbeRef = useRef<HTMLDivElement>(null);
   const portalOverlayRef = useRef<HTMLDivElement>(null);
   const portalProbeRef = useRef<HTMLDivElement>(null);
   const portalRopeOuterRef = useRef<SVGPathElement>(null);
@@ -111,57 +119,26 @@ export const FindingKeychain = memo(function FindingKeychain({
   const grabOffsetRef = useRef({ x: 0, y: 0 });
   const needsPortalSyncRef = useRef(false);
 
-  const getBodyZoom = () => {
-    if (typeof document === 'undefined') return 1;
-    const z = parseFloat((document.body.style as unknown as { zoom?: string }).zoom || '1');
-    return Number.isFinite(z) && z > 0 ? z : 1;
-  };
+  const getMetrics = (): ViewportMapping =>
+    measureViewportMapping(bodyProbeRef.current, portalProbeRef.current);
 
-  // Measure the live CSS->viewport transform directly inside the portal via a 100x100 probe
-  const getPortalMetrics = () => {
-    const z = getBodyZoom();
-    const probe = portalProbeRef.current;
-    if (probe) {
-      const r = probe.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) {
-        const pxScaleX = r.width / 100;
-        const pxScaleY = r.height / 100;
-        const isUnscaledRect = Math.abs(pxScaleX - 1) < 0.02 && Math.abs(z - 1) > 0.02;
-        return {
-          originX: r.left,
-          originY: r.top,
-          rectScaleX: pxScaleX,
-          rectScaleY: pxScaleY,
-          clientScaleX: isUnscaledRect ? z : pxScaleX,
-          clientScaleY: isUnscaledRect ? z : pxScaleY,
-        };
-      }
-    }
-    return {
-      originX: 0,
-      originY: 0,
-      rectScaleX: z,
-      rectScaleY: z,
-      clientScaleX: z,
-      clientScaleY: z,
-    };
-  };
+  const toPortalCoords = (clientX: number, clientY: number, m = getMetrics()) =>
+    viewportPointToPortal(clientX, clientY, m);
 
-  const toPortalCoords = (clientX: number, clientY: number) => {
-    const m = getPortalMetrics();
+  const getAnchorPortalPos = (m = getMetrics()) => {
+    const anchorEl = anchorRef.current;
+    if (!anchorEl) return null;
+    const anchorRect = elementRectToViewport(anchorEl, m);
+    if (anchorRect.width === 0 && anchorRect.height === 0) return null;
+    const pt = viewportPointToPortal(
+      anchorRect.left + anchorRect.width / 2,
+      anchorRect.bottom - 2 * m.appZoom,
+      m
+    );
     return {
-      x: (clientX - m.originX) / m.clientScaleX,
-      y: (clientY - m.originY) / m.clientScaleY,
-    };
-  };
-
-  const getAnchorPortalPos = () => {
-    const anchorRect = anchorRef.current?.getBoundingClientRect();
-    if (!anchorRect) return null;
-    const m = getPortalMetrics();
-    return {
-      x: (anchorRect.left + anchorRect.width / 2 - m.originX) / m.rectScaleX,
-      y: (anchorRect.bottom - m.originY) / m.rectScaleY - 2,
+      x: pt.x,
+      y: pt.y,
+      keyScaleRatio: m.keyScaleRatio,
     };
   };
 
@@ -198,6 +175,7 @@ export const FindingKeychain = memo(function FindingKeychain({
     tilt: 0,
     tiltVel: 0,
     scale: 1,
+    keyScaleRatio: 1,
     releaseDist: 0,
     releaseOffsetX: 0,
     mode: 'idle' as 'idle' | 'dragging' | 'recoiling',
@@ -246,26 +224,38 @@ export const FindingKeychain = memo(function FindingKeychain({
 
   const paintPortalFrame = () => {
     const d = dragPhysRef.current;
+    const kScale = d.keyScaleRatio || 1;
     const ax = d.anchorX;
     const ay = d.anchorY;
     const attachX = d.x;
-    const attachY = d.y - 4;
+    const attachY = d.y - 4 * kScale;
     const dist = Math.hypot(attachX - ax, attachY - ay);
 
     // Smooth catenary slack when close, pulls taut when stretched far
-    const slack = Math.max(0, 20 - dist * 0.042);
+    const slack = Math.max(0, 20 * kScale - dist * 0.042);
     const ctrlX = (ax + attachX) / 2;
     const ctrlY = (ay + attachY) / 2 + slack;
     const pathD = `M ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${attachX.toFixed(1)} ${attachY.toFixed(1)}`;
 
-    if (portalRopeOuterRef.current) portalRopeOuterRef.current.setAttribute('d', pathD);
-    if (portalRopeInnerRef.current) portalRopeInnerRef.current.setAttribute('d', pathD);
+    if (portalRopeOuterRef.current) {
+      portalRopeOuterRef.current.setAttribute('d', pathD);
+      portalRopeOuterRef.current.setAttribute('stroke-width', (5 * kScale).toFixed(2));
+    }
+    if (portalRopeInnerRef.current) {
+      portalRopeInnerRef.current.setAttribute('d', pathD);
+      portalRopeInnerRef.current.setAttribute('stroke-width', (2 * kScale).toFixed(2));
+      portalRopeInnerRef.current.setAttribute(
+        'stroke-dasharray',
+        `${(6 * kScale).toFixed(1)} ${(5 * kScale).toFixed(1)}`
+      );
+    }
     if (portalAnchorDotRef.current) {
       portalAnchorDotRef.current.setAttribute('cx', ax.toFixed(1));
       portalAnchorDotRef.current.setAttribute('cy', ay.toFixed(1));
+      portalAnchorDotRef.current.setAttribute('r', (4 * kScale).toFixed(2));
     }
     if (portalKeyWrapRef.current) {
-      portalKeyWrapRef.current.style.transform = `translate3d(${(d.x - 18).toFixed(2)}px, ${(d.y - 9).toFixed(2)}px, 0) rotate(${d.tilt.toFixed(2)}deg) scale(${d.scale.toFixed(3)})`;
+      portalKeyWrapRef.current.style.transform = `translate3d(${(d.x - 18).toFixed(2)}px, ${(d.y - 9).toFixed(2)}px, 0) rotate(${d.tilt.toFixed(2)}deg) scale(${(d.scale * kScale).toFixed(3)})`;
     }
   };
 
@@ -275,18 +265,31 @@ export const FindingKeychain = memo(function FindingKeychain({
       if (needsPortalSyncRef.current && portalProbeRef.current) {
         needsPortalSyncRef.current = false;
         const d = dragPhysRef.current;
-        const anchorPt = getAnchorPortalPos();
+        const m = getMetrics();
+        const anchorPt = getAnchorPortalPos(m);
         if (anchorPt) {
+          d.keyScaleRatio = anchorPt.keyScaleRatio;
           d.anchorX = anchorPt.x;
           d.anchorY = anchorPt.y;
           d.restX = d.anchorX;
-          d.restY = d.anchorY + physRef.current.currentLength + 4;
-          const downPt = toPortalCoords(downClientRef.current.x, downClientRef.current.y);
-          const ringX = anchorPt.x + Math.sin(downRopeRef.current.rad) * downRopeRef.current.len;
-          const ringY = anchorPt.y + Math.cos(downRopeRef.current.rad) * downRopeRef.current.len + 4;
-          grabOffsetRef.current = { x: downPt.x - ringX, y: downPt.y - ringY };
+          d.restY = d.anchorY + (physRef.current.currentLength + 4) * anchorPt.keyScaleRatio;
+          const downPt = toPortalCoords(downClientRef.current.x, downClientRef.current.y, m);
+          const ringX =
+            anchorPt.x +
+            Math.sin(downRopeRef.current.rad) * downRopeRef.current.len * anchorPt.keyScaleRatio;
+          const ringY =
+            anchorPt.y +
+            (Math.cos(downRopeRef.current.rad) * downRopeRef.current.len + 4) *
+              anchorPt.keyScaleRatio;
+          const maxDx = 18 * anchorPt.keyScaleRatio;
+          const minDy = -16 * anchorPt.keyScaleRatio;
+          const maxDy = 54 * anchorPt.keyScaleRatio;
+          grabOffsetRef.current = {
+            x: Math.max(-maxDx, Math.min(maxDx, downPt.x - ringX)),
+            y: Math.max(minDy, Math.min(maxDy, downPt.y - ringY)),
+          };
         }
-        const ptrPt = toPortalCoords(lastClientRef.current.x, lastClientRef.current.y);
+        const ptrPt = toPortalCoords(lastClientRef.current.x, lastClientRef.current.y, m);
         d.targetX = ptrPt.x - grabOffsetRef.current.x;
         d.targetY = ptrPt.y - grabOffsetRef.current.y;
         d.x = d.targetX;
@@ -335,10 +338,11 @@ export const FindingKeychain = memo(function FindingKeychain({
       } else if (d.mode === 'dragging') {
         const anchorPt = getAnchorPortalPos();
         if (anchorPt) {
+          d.keyScaleRatio = anchorPt.keyScaleRatio;
           d.anchorX = anchorPt.x;
           d.anchorY = anchorPt.y;
           d.restX = d.anchorX;
-          d.restY = d.anchorY + p.currentLength + 4;
+          d.restY = d.anchorY + (p.currentLength + 4) * anchorPt.keyScaleRatio;
         }
 
         // Frame-rate independent smooth follow + filtered velocity
@@ -357,9 +361,14 @@ export const FindingKeychain = memo(function FindingKeychain({
         const targetScale = hoverTargetRef.current ? 1.12 : 1.05;
         d.scale += (targetScale - d.scale) * Math.min(1, 0.22 * dt);
 
+        const invK = 1 / Math.max(0.1, d.keyScaleRatio);
         const ropeAngleDeg =
-          Math.atan2(d.x - d.anchorX, Math.max(36, d.y - d.anchorY)) * (180 / Math.PI);
-        const targetTilt = Math.max(-26, Math.min(26, -ropeAngleDeg * 0.28 - d.vx * 0.55));
+          Math.atan2(d.x - d.anchorX, Math.max(36 * d.keyScaleRatio, d.y - d.anchorY)) *
+          (180 / Math.PI);
+        const targetTilt = Math.max(
+          -26,
+          Math.min(26, -ropeAngleDeg * 0.28 - d.vx * invK * 0.55)
+        );
         const tiltForce = (targetTilt - d.tilt) * 0.09 - d.tiltVel * 0.3;
         d.tiltVel += tiltForce * dt;
         d.tilt += d.tiltVel * dt;
@@ -368,10 +377,11 @@ export const FindingKeychain = memo(function FindingKeychain({
       } else if (d.mode === 'recoiling') {
         const anchorPt = getAnchorPortalPos();
         if (anchorPt) {
+          d.keyScaleRatio = anchorPt.keyScaleRatio;
           d.anchorX = anchorPt.x;
           d.anchorY = anchorPt.y;
           d.restX = d.anchorX;
-          d.restY = d.anchorY + p.currentLength + 4;
+          d.restY = d.anchorY + (p.currentLength + 4) * anchorPt.keyScaleRatio;
         }
 
         // Snappy elastic cord retraction back to hook
@@ -379,6 +389,7 @@ export const FindingKeychain = memo(function FindingKeychain({
         const subDt = dt / SUB_STEPS;
         const springK = 0.095;
         const springC = 2 * 0.84 * Math.sqrt(springK);
+        const invK = 1 / Math.max(0.1, d.keyScaleRatio);
 
         for (let s = 0; s < SUB_STEPS; s++) {
           const rx = d.restX - d.x;
@@ -391,8 +402,12 @@ export const FindingKeychain = memo(function FindingKeychain({
           d.y += d.vy * subDt;
 
           const ropeAngleDeg =
-            Math.atan2(d.x - d.anchorX, Math.max(36, d.y - d.anchorY)) * (180 / Math.PI);
-          const targetTilt = Math.max(-30, Math.min(30, -ropeAngleDeg * 0.36 - d.vx * 0.25));
+            Math.atan2(d.x - d.anchorX, Math.max(36 * d.keyScaleRatio, d.y - d.anchorY)) *
+            (180 / Math.PI);
+          const targetTilt = Math.max(
+            -30,
+            Math.min(30, -ropeAngleDeg * 0.36 - d.vx * invK * 0.25)
+          );
           const tiltForce = (targetTilt - d.tilt) * 0.1 - d.tiltVel * 0.32;
           d.tiltVel += tiltForce * subDt;
           d.tilt += d.tiltVel * subDt;
@@ -401,31 +416,31 @@ export const FindingKeychain = memo(function FindingKeychain({
         d.scale += (1 - d.scale) * Math.min(1, 0.22 * dt);
         paintPortalFrame();
 
-        const dist = Math.hypot(d.restX - d.x, d.restY - d.y);
-        const speed = Math.hypot(d.vx, d.vy);
+        const dist = Math.hypot(d.restX - d.x, d.restY - d.y) * invK;
+        const speed = Math.hypot(d.vx, d.vy) * invK;
         if (dist < 7 && speed < 4.5) {
           // Proportional elastic jump + weighty pendulum swing when long-dragged!
-          const pullRatio = Math.max(0, Math.min(1, (d.releaseDist - 85) / 340));
+          const pullRatio = Math.max(0, Math.min(1, (d.releaseDist * invK - 85) / 340));
           const finalRopeRad = Math.atan2(
             d.x - d.anchorX,
-            Math.max(24, d.y - d.anchorY - 4)
+            Math.max(24 * d.keyScaleRatio, d.y - d.anchorY - 4 * d.keyScaleRatio)
           );
           const finalRopeDeg = (finalRopeRad * 180) / Math.PI;
           const swingDir =
-            Math.abs(d.releaseOffsetX) > 18
+            Math.abs(d.releaseOffsetX * invK) > 18
               ? Math.sign(d.releaseOffsetX)
               : d.vx !== 0
                 ? -Math.sign(d.vx)
                 : 1;
 
           // Zero-snap handoff into smooth upward elastic jump + downward taut rebound
-          const exactStretchOffset = Math.max(-8, Math.min(8, d.y - d.restY));
+          const exactStretchOffset = Math.max(-8, Math.min(8, (d.y - d.restY) * invK));
           p.stretch = exactStretchOffset;
           p.stretchVel = -4.4 * pullRatio;
 
           // Carry real swing momentum through center to the opposite side + key jingle
           const angularVelFromVx =
-            (d.vx / Math.max(40, p.currentLength)) * (180 / Math.PI) * 0.38;
+            ((d.vx * invK) / Math.max(40, p.currentLength)) * (180 / Math.PI) * 0.38;
           const swingImpulse = -swingDir * (1.1 + 2.3 * pullRatio);
           const keyJingleImpulse = swingDir * (1.6 + 3.4 * pullRatio);
 
@@ -449,27 +464,28 @@ export const FindingKeychain = memo(function FindingKeychain({
 
   const findLockedTargetAtPoint = (clientX: number, clientY: number): string | null => {
     const targets = document.querySelectorAll<HTMLElement>('[data-locked-finding-id]');
-    const m = getPortalMetrics();
-    const px = (clientX - m.originX) / m.clientScaleX;
-    const py = (clientY - m.originY) / m.clientScaleY;
+    const m = getMetrics();
+    const d = dragPhysRef.current;
+    const kScale = d.keyScaleRatio || m.keyScaleRatio;
+    const keyCenterVp = portalPointToViewport(d.x, d.y + 24 * kScale, m);
     let bestId: string | null = null;
     let bestArea = Infinity;
-    const HIT_PAD = 14;
+    const hitPad = 14 * m.appZoom;
+
+    const pointHitsRect = (x: number, y: number, rect: ReturnType<typeof elementRectToViewport>) =>
+      x >= rect.left - hitPad &&
+      x <= rect.right + hitPad &&
+      y >= rect.top - hitPad &&
+      y <= rect.bottom + hitPad;
 
     targets.forEach((el) => {
-      const raw = el.getBoundingClientRect();
-      if (raw.width === 0 || raw.height === 0) return;
-      const left = (raw.left - m.originX) / m.rectScaleX;
-      const right = (raw.right - m.originX) / m.rectScaleX;
-      const top = (raw.top - m.originY) / m.rectScaleY;
-      const bottom = (raw.bottom - m.originY) / m.rectScaleY;
+      const rect = elementRectToViewport(el, m);
+      if (rect.width === 0 || rect.height === 0) return;
       if (
-        px >= left - HIT_PAD &&
-        px <= right + HIT_PAD &&
-        py >= top - HIT_PAD &&
-        py <= bottom + HIT_PAD
+        pointHitsRect(clientX, clientY, rect) ||
+        pointHitsRect(keyCenterVp.x, keyCenterVp.y, rect)
       ) {
-        const area = (right - left) * (bottom - top);
+        const area = rect.width * rect.height;
         if (area < bestArea) {
           bestArea = area;
           bestId = el.dataset.lockedFindingId || null;
@@ -519,20 +535,25 @@ export const FindingKeychain = memo(function FindingKeychain({
       // Ignore if pointer capture is unavailable for synthetic events
     }
 
-    const ptrStart = toPortalCoords(e.clientX, e.clientY);
-    const anchorPt = getAnchorPortalPos();
+    const m = getMetrics();
+    const ptrStart = toPortalCoords(e.clientX, e.clientY, m);
+    const anchorPt = getAnchorPortalPos(m);
+    const kScale = anchorPt ? anchorPt.keyScaleRatio : m.keyScaleRatio;
     const ax = anchorPt ? anchorPt.x : ptrStart.x;
-    const ay = anchorPt ? anchorPt.y : ptrStart.y - 54;
+    const ay = anchorPt ? anchorPt.y : ptrStart.y - 54 * kScale;
 
     // Preserve grab offset from the key's split ring so pickup never jumps
     const p = physRef.current;
     const rad = (p.ropeAngle * Math.PI) / 180;
     const len = Math.max(22, p.currentLength + p.stretch);
-    const ringX = ax + Math.sin(rad) * len;
-    const ringY = ay + Math.cos(rad) * len + 4;
+    const ringX = ax + Math.sin(rad) * len * kScale;
+    const ringY = ay + (Math.cos(rad) * len + 4) * kScale;
+    const maxDx = 18 * kScale;
+    const minDy = -16 * kScale;
+    const maxDy = 54 * kScale;
     grabOffsetRef.current = {
-      x: Math.max(-18, Math.min(18, ptrStart.x - ringX)),
-      y: Math.max(-16, Math.min(54, ptrStart.y - ringY)),
+      x: Math.max(-maxDx, Math.min(maxDx, ptrStart.x - ringX)),
+      y: Math.max(minDy, Math.min(maxDy, ptrStart.y - ringY)),
     };
 
     downClientRef.current = { x: e.clientX, y: e.clientY };
@@ -540,10 +561,11 @@ export const FindingKeychain = memo(function FindingKeychain({
     lastClientRef.current = { x: e.clientX, y: e.clientY };
 
     const d = dragPhysRef.current;
+    d.keyScaleRatio = kScale;
     d.anchorX = ax;
     d.anchorY = ay;
     d.restX = ax;
-    d.restY = ay + p.currentLength + 4;
+    d.restY = ay + (p.currentLength + 4) * kScale;
     d.targetX = ringX;
     d.targetY = ringY;
     d.x = ringX;
@@ -556,7 +578,7 @@ export const FindingKeychain = memo(function FindingKeychain({
 
     const startX = e.clientX;
     const startY = e.clientY;
-    const dragThreshold = e.pointerType === 'touch' ? 4 : 7;
+    const dragThreshold = e.pointerType === 'touch' ? 8 : 6;
     let hasDragged = false;
 
     const handlePointerMove = (moveEvent: PointerEvent) => {
@@ -632,7 +654,7 @@ export const FindingKeychain = memo(function FindingKeychain({
       const releaseDist = Math.hypot(d.restX - d.x, d.restY - d.y);
       playKeychainReleaseSound({
         hitTarget: Boolean(dropTargetId),
-        isLongDrag: releaseDist > 160,
+        isLongDrag: releaseDist > 160 * (d.keyScaleRatio || 1),
       });
 
       if (dropTargetId) {
@@ -664,6 +686,12 @@ export const FindingKeychain = memo(function FindingKeychain({
         data-keychain-interactive="true"
         className="absolute top-0 right-3 sm:right-8 z-30 flex flex-col items-end select-none pointer-events-none"
       >
+        <div
+          ref={bodyProbeRef}
+          aria-hidden="true"
+          style={{ position: 'absolute', left: 0, top: 0, width: '100px', height: '100px' }}
+          className="pointer-events-none opacity-0"
+        />
         <div className="flex items-start gap-2.5">
           {/* Status / instruction pill */}
           <AnimatePresence mode="wait">
@@ -742,7 +770,7 @@ export const FindingKeychain = memo(function FindingKeychain({
               {/* Generous touch-safe rope grab strip for mobile */}
               <div
                 onPointerDown={handleKeyPointerDown}
-                className={`absolute top-0 left-0 w-9 h-[50px] touch-none cursor-grab active:cursor-grabbing ${
+                className={`absolute top-0 -left-1 w-11 h-[54px] touch-none cursor-grab active:cursor-grabbing ${
                   portalMode === 'recoiling' ? 'pointer-events-none' : 'pointer-events-auto'
                 }`}
               />
@@ -787,8 +815,8 @@ export const FindingKeychain = memo(function FindingKeychain({
                     : 'drop-shadow-[0_4px_8px_rgba(0,0,0,0.75)]'
                 }`}
               >
-                <div className="p-3 -m-3 touch-none">
-                  <SecurityKeySvg armed={isKeyArmed} className="w-9 h-16" />
+                <div className="p-4 -m-4 touch-none pointer-events-none">
+                  <SecurityKeySvg armed={isKeyArmed} className="w-9 h-16 pointer-events-none" />
                 </div>
               </div>
             </div>
@@ -804,7 +832,7 @@ export const FindingKeychain = memo(function FindingKeychain({
             ref={portalOverlayRef}
             className={`${
               portalMode === 'dragging' ? 'no-global-scroll' : ''
-            } fixed inset-0 z-[120] pointer-events-none select-none overflow-hidden`}
+            } fixed inset-0 z-[120] pointer-events-none select-none`}
           >
             <div
               ref={portalProbeRef}
@@ -812,7 +840,7 @@ export const FindingKeychain = memo(function FindingKeychain({
               style={{ position: 'absolute', left: 0, top: 0, width: '100px', height: '100px' }}
               className="pointer-events-none opacity-0"
             />
-            <svg className="absolute inset-0 w-full h-full">
+            <svg className="absolute inset-0 w-full h-full overflow-visible">
               <path
                 ref={portalRopeOuterRef}
                 fill="none"

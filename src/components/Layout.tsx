@@ -99,6 +99,7 @@ export function Toolbar({
     { id: 'proxy', label: 'Findings' },
     { id: 'extender', label: 'Blog' },
     { id: 'contact', label: 'Contact' },
+    { id: 'askai', label: 'AskAI' },
   ];
 
   return (
@@ -494,6 +495,7 @@ export function Sidebar({ activeTab, setActiveTab }: { activeTab: TabId, setActi
     { id: 'proxy', label: 'Findings', count: 6 },
     { id: 'extender', label: 'Blog' },
     { id: 'contact', label: 'Contact' },
+    { id: 'askai', label: 'AskAI' },
   ];
 
   return (
