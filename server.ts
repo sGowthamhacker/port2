@@ -25,6 +25,15 @@ import {
   mergeContactRepliesFromSupabase,
   deleteContactReplyFromSupabase,
 } from "./lib/contactReplyStore";
+import {
+  ADMIN_SESSION_TTL_MS,
+  revokeAdminJti,
+  isAdminJtiRevoked,
+} from "./lib/adminSessionStore";
+import {
+  createCaptchaChallenge,
+  verifyCaptchaChallenge,
+} from "./lib/adminCaptcha";
 
 const SESSION_SECRET = (() => {
   const explicit = (process.env.ADMIN_SESSION_SECRET || "").trim();
@@ -52,7 +61,6 @@ const memoryContacts: Array<{
   created_at: string;
 }> = [];
 
-const revokedTokenJtis = new Set<string>();
 const modelCooldownUntil = new Map<string, number>();
 const keyCooldownUntil = new Map<string, number>();
 
@@ -118,7 +126,7 @@ function issueAdminToken(): string {
   const payload = {
     role: "admin",
     iat: now,
-    exp: now + 4 * 60 * 60 * 1000, // 4 hours
+    exp: now + ADMIN_SESSION_TTL_MS,
     jti: crypto.randomUUID(),
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -129,7 +137,9 @@ function issueAdminToken(): string {
   return `${payloadB64}.${sigB64}`;
 }
 
-function verifyAdminToken(authHeader?: string): { valid: boolean; jti?: string } {
+async function verifyAdminToken(
+  authHeader?: string
+): Promise<{ valid: boolean; jti?: string; exp?: number }> {
   if (!authHeader || typeof authHeader !== "string") return { valid: false };
   const match = authHeader.match(/^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/);
   if (!match) return { valid: false };
@@ -153,23 +163,27 @@ function verifyAdminToken(authHeader?: string): { valid: boolean; jti?: string }
       parsed?.role !== "admin" ||
       typeof parsed?.exp !== "number" ||
       parsed.exp <= Date.now() ||
-      typeof parsed?.jti !== "string" ||
-      revokedTokenJtis.has(parsed.jti)
+      typeof parsed?.jti !== "string"
     ) {
       return { valid: false };
     }
-    return { valid: true, jti: parsed.jti };
+    const revoked = await isAdminJtiRevoked(parsed.jti, getSupabaseServerConfig());
+    if (revoked) {
+      return { valid: false };
+    }
+    return { valid: true, jti: parsed.jti, exp: parsed.exp };
   } catch {
     return { valid: false };
   }
 }
 
-function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
-  const verification = verifyAdminToken(req.headers.authorization);
+async function requireAdminAuth(req: Request, res: Response, next: NextFunction) {
+  const verification = await verifyAdminToken(req.headers.authorization);
   if (!verification.valid) {
     return res.status(401).json({ error: "Unauthorized: valid admin session required." });
   }
   (req as any).adminJti = verification.jti;
+  (req as any).adminExp = verification.exp;
   next();
 }
 
@@ -464,6 +478,15 @@ async function startServer() {
     return res.json({ configured: false, mode: "unclaimed" });
   });
 
+  app.get("/api/admin/captcha", (req, res) => {
+    const clientIp = req.ip || "unknown";
+    if (isRateLimited(`admin_captcha:${clientIp}`, 60, 60 * 1000)) {
+      return res.status(429).json({ error: "Too many CAPTCHA requests. Please wait a moment." });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    return res.json(createCaptchaChallenge(SESSION_SECRET));
+  });
+
   app.post("/api/admin/claim", async (req, res) => {
     const clientIp = req.ip || "unknown";
     if (isRateLimited(`admin_auth:${clientIp}`, 10, 15 * 60 * 1000)) {
@@ -485,6 +508,15 @@ async function startServer() {
         return res
           .status(403)
           .json({ error: "Admin passphrase has already been claimed." });
+      }
+
+      const captchaCheck = verifyCaptchaChallenge({
+        secret: SESSION_SECRET,
+        challengeToken: req.body?.captchaToken,
+        answer: req.body?.captchaAnswer,
+      });
+      if (!captchaCheck.ok) {
+        return res.status(400).json({ error: captchaCheck.error, captchaError: true });
       }
 
       const passcode = typeof req.body?.passcode === "string" ? req.body.passcode : "";
@@ -515,6 +547,15 @@ async function startServer() {
         .json({ error: "Too many login attempts. Please wait 15 minutes." });
     }
 
+    const captchaCheck = verifyCaptchaChallenge({
+      secret: SESSION_SECRET,
+      challengeToken: req.body?.captchaToken,
+      answer: req.body?.captchaAnswer,
+    });
+    if (!captchaCheck.ok) {
+      return res.status(400).json({ error: captchaCheck.error, captchaError: true });
+    }
+
     const passcode = typeof req.body?.passcode === "string" ? req.body.passcode : "";
     if (!passcode || passcode.length > 128) {
       return res.status(400).json({ error: "Please enter a valid passphrase." });
@@ -543,9 +584,12 @@ async function startServer() {
     return res.json({ token: issueAdminToken(), mode: "claimed" });
   });
 
-  app.post("/api/admin/logout", requireAdminAuth, (req, res) => {
-    const jti = (req as any).adminJti;
-    if (jti) revokedTokenJtis.add(jti);
+  app.post("/api/admin/logout", requireAdminAuth, async (req, res) => {
+    await revokeAdminJti(
+      (req as any).adminJti,
+      (req as any).adminExp,
+      getSupabaseServerConfig()
+    );
     return res.json({ ok: true });
   });
 

@@ -20,6 +20,7 @@ import {
   Briefcase, 
   Search,
   ShieldAlert, 
+  ShieldCheck,
   Award, 
   BookOpen, 
   Mail, 
@@ -180,6 +181,33 @@ function parseYamlValue(val: string): any {
   return val;
 }
 
+const ADMIN_TOKEN_STORAGE_KEY = 'admin_session_token';
+
+function getStoredAdminToken(): string | null {
+  try {
+    const token = localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY);
+    return token && token.trim().length > 0 ? token.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredAdminToken(token: string) {
+  try {
+    localStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+function clearStoredAdminToken() {
+  try {
+    localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
 export function AdminPanel() {
   const { data, updateData, resetData } = useData();
   const [isAuth, setIsAuth] = useState(false);
@@ -188,6 +216,10 @@ export function AdminPanel() {
   const [pwd, setPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
   const [authErr, setAuthErr] = useState('');
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaImage, setCaptchaImage] = useState('');
+  const [captchaAnswer, setCaptchaAnswer] = useState('');
+  const [captchaLoading, setCaptchaLoading] = useState(false);
 
   const [localData, setLocalData] = useState(data);
   const [activeTab, setActiveTab] = useState(() => {
@@ -252,9 +284,77 @@ export function AdminPanel() {
     scrollContainerRef.current.scrollLeft = scrollLeft - walk;
   };
 
+  const loadCaptcha = async () => {
+    setCaptchaLoading(true);
+    try {
+      const res = await fetch('/api/admin/captcha', { cache: 'no-store' });
+      const json = await res.json().catch(() => ({}));
+      if (
+        res.ok &&
+        typeof json?.challengeToken === 'string' &&
+        typeof json?.imageBase64 === 'string' &&
+        /^[A-Za-z0-9+/=]+$/.test(json.imageBase64)
+      ) {
+        setCaptchaToken(json.challengeToken);
+        setCaptchaImage(json.imageBase64);
+        setCaptchaAnswer('');
+      }
+    } catch {
+      // Ignore transient network errors; user can click refresh
+    } finally {
+      setCaptchaLoading(false);
+    }
+  };
+
+  const expireLocalSession = (message = '', nextMode: 'login' | 'unclaimed' = 'login') => {
+    clearStoredAdminToken();
+    setAdminToken(null);
+    setIsAuth(false);
+    setAuthMode(nextMode);
+    setContactsList([]);
+    setSelectedMessage(null);
+    setPwd('');
+    setConfirmPwd('');
+    setCaptchaAnswer('');
+    setAuthErr(message);
+  };
+
+  const handleAuthFailure = (err: any) => {
+    const isUnauthorized =
+      err?.status === 401 ||
+      (typeof err?.message === 'string' && err.message.toLowerCase().includes('unauthorized'));
+    if (isUnauthorized) {
+      expireLocalSession('ERR: Session locked. Please sign in again.');
+      return true;
+    }
+    return false;
+  };
+
   useEffect(() => {
     let active = true;
-    const checkStatus = async () => {
+    const checkStatusAndSession = async () => {
+      const savedToken = getStoredAdminToken();
+      if (savedToken) {
+        try {
+          const verifyRes = await fetch('/api/admin/verify', {
+            headers: { Authorization: `Bearer ${savedToken}` }
+          });
+          if (verifyRes.ok) {
+            const verifyJson = await verifyRes.json().catch(() => ({}));
+            if (active && verifyJson?.authenticated) {
+              setAdminToken(savedToken);
+              setIsAuth(true);
+              setAuthMode('login');
+              return;
+            }
+          } else if (verifyRes.status === 401 || verifyRes.status === 403) {
+            clearStoredAdminToken();
+          }
+        } catch {
+          // Network error during verification; fall through to status check
+        }
+      }
+
       try {
         const res = await fetch('/api/admin/status');
         if (res.ok) {
@@ -269,9 +369,25 @@ export function AdminPanel() {
       }
       if (active) setAuthMode('login');
     };
-    checkStatus();
-    return () => { active = false; };
+    checkStatusAndSession();
+
+    const handleStorageSync = (e: StorageEvent) => {
+      if (e.key === ADMIN_TOKEN_STORAGE_KEY && !e.newValue) {
+        expireLocalSession('');
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
+    return () => {
+      active = false;
+      window.removeEventListener('storage', handleStorageSync);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!isAuth && authMode !== 'loading') {
+      loadCaptcha();
+    }
+  }, [isAuth, authMode]);
 
   const fetchContacts = async (tokenOverride?: string) => {
     const token = tokenOverride || adminToken;
@@ -282,9 +398,7 @@ export function AdminPanel() {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.status === 401) {
-        setIsAuth(false);
-        setAdminToken(null);
-        setAuthErr('ERR: Session expired. Please sign in again.');
+        expireLocalSession('ERR: Session locked or expired. Please sign in again.');
         return;
       }
       if (res.ok) {
@@ -305,6 +419,10 @@ export function AdminPanel() {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${adminToken}` }
       });
+      if (res.status === 401) {
+        expireLocalSession('ERR: Session locked or expired. Please sign in again.');
+        return;
+      }
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
         customAlert('Delete Error', errJson.error || 'Failed to delete inquiry.');
@@ -394,6 +512,10 @@ export function AdminPanel() {
       setAuthErr('ERR: Passphrases do not match');
       return;
     }
+    if (!captchaToken || !captchaAnswer.trim()) {
+      setAuthErr('ERR: Please enter the CAPTCHA verification code');
+      return;
+    }
     setLoadingAuth(true);
     setAuthErr('');
 
@@ -401,20 +523,29 @@ export function AdminPanel() {
       const res = await fetch('/api/admin/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: pwd })
+        body: JSON.stringify({
+          passcode: pwd,
+          captchaToken,
+          captchaAnswer: captchaAnswer.trim(),
+        })
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.token) {
         setAuthErr(`ERR: ${json.error || 'Failed to set admin passphrase'}`);
+        loadCaptcha();
         return;
       }
+      saveStoredAdminToken(json.token);
       setAdminToken(json.token);
       setIsAuth(true);
+      setAuthMode('login');
       setPwd('');
       setConfirmPwd('');
+      setCaptchaAnswer('');
       setAuthErr('');
     } catch {
       setAuthErr('ERR: Network error while claiming admin access');
+      loadCaptcha();
     } finally {
       setLoadingAuth(false);
     }
@@ -426,6 +557,10 @@ export function AdminPanel() {
       setAuthErr('ERR: Please enter passphrase');
       return;
     }
+    if (!captchaToken || !captchaAnswer.trim()) {
+      setAuthErr('ERR: Please enter the CAPTCHA verification code');
+      return;
+    }
     setLoadingAuth(true);
     setAuthErr('');
 
@@ -433,46 +568,52 @@ export function AdminPanel() {
       const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: pwd })
+        body: JSON.stringify({
+          passcode: pwd,
+          captchaToken,
+          captchaAnswer: captchaAnswer.trim(),
+        })
       });
       const json = await res.json().catch(() => ({}));
       if (json.unclaimed) {
         setAuthMode('unclaimed');
         setAuthErr('');
+        loadCaptcha();
         return;
       }
       if (!res.ok || !json.token) {
         setAuthErr(`ERR: ${json.error || 'Invalid Passphrase'}`);
+        loadCaptcha();
         return;
       }
+      saveStoredAdminToken(json.token);
       setAdminToken(json.token);
       setIsAuth(true);
+      setAuthMode('login');
       setPwd('');
+      setCaptchaAnswer('');
       setAuthErr('');
     } catch {
       setAuthErr('ERR: Network error during authentication');
+      loadCaptcha();
     } finally {
       setLoadingAuth(false);
     }
   };
 
   const handleLogout = async () => {
-    if (adminToken) {
+    const tokenToRevoke = adminToken || getStoredAdminToken();
+    if (tokenToRevoke) {
       try {
         await fetch('/api/admin/logout', {
           method: 'POST',
-          headers: { Authorization: `Bearer ${adminToken}` }
+          headers: { Authorization: `Bearer ${tokenToRevoke}` }
         });
       } catch {
         // Ignore network errors on logout
       }
     }
-    setAdminToken(null);
-    setIsAuth(false);
-    setContactsList([]);
-    setSelectedMessage(null);
-    setPwd('');
-    setAuthErr('');
+    expireLocalSession('', 'login');
   };
 
   const handleSave = async () => {
@@ -485,6 +626,7 @@ export function AdminPanel() {
       setTimeout(() => setSaveStatus('idle'), 2500);
     } catch (e: any) {
       setSaveStatus('error');
+      if (handleAuthFailure(e)) return;
       customAlert("Message", 'Save Error: ' + e.message);
     }
   };
@@ -500,6 +642,7 @@ export function AdminPanel() {
       setTimeout(() => setResetStatus('idle'), 3000);
     } catch (e: any) {
       setResetStatus('error');
+      if (handleAuthFailure(e)) return;
       customAlert("Message", 'Reset Error: ' + e.message);
     }
   };
@@ -515,14 +658,14 @@ export function AdminPanel() {
     }
     newData[category] = updatedArray;
     setLocalData(newData);
-    updateData(newData, adminToken || undefined).catch(() => {});
+    updateData(newData, adminToken || undefined).catch(handleAuthFailure);
   };
 
   const handleObjectChange = (category: string, field: string, value: any) => {
     const newData = { ...localData } as any;
     newData[category] = { ...(newData[category] || {}), [field]: value };
     setLocalData(newData);
-    updateData(newData, adminToken || undefined).catch(() => {});
+    updateData(newData, adminToken || undefined).catch(handleAuthFailure);
   };
 
   const handleAddItem = (category: string, template: any) => {
@@ -530,7 +673,7 @@ export function AdminPanel() {
     const currentList = newData[category] || [];
     newData[category] = [JSON.parse(JSON.stringify(template)), ...currentList];
     setLocalData(newData);
-    updateData(newData, adminToken || undefined).catch(() => {});
+    updateData(newData, adminToken || undefined).catch(handleAuthFailure);
   };
 
   const handleRemoveItem = (category: string, index: number) => {
@@ -538,7 +681,7 @@ export function AdminPanel() {
       const newData = { ...localData } as any;
       newData[category] = (newData[category] || []).filter((_: any, i: number) => i !== index);
       setLocalData(newData);
-      updateData(newData, adminToken || undefined).catch(() => {});
+      updateData(newData, adminToken || undefined).catch(handleAuthFailure);
     });
   };
 
@@ -560,7 +703,7 @@ export function AdminPanel() {
     
     newData[category] = array;
     setLocalData(newData);
-    updateData(newData, adminToken || undefined).catch(() => {});
+    updateData(newData, adminToken || undefined).catch(handleAuthFailure);
   };
 
   const tabCategoryMap: Record<string, string[]> = {
@@ -582,7 +725,7 @@ export function AdminPanel() {
       const newData = { ...localData } as any;
       newData[category] = JSON.parse(JSON.stringify((defaultData as any)[category] || []));
       setLocalData(newData);
-      updateData(newData, adminToken || undefined).catch(() => {});
+      updateData(newData, adminToken || undefined).catch(handleAuthFailure);
     });
   };
 
@@ -599,7 +742,7 @@ export function AdminPanel() {
         newData[category] = blankObj;
       }
       setLocalData(newData);
-      updateData(newData, adminToken || undefined).catch(() => {});
+      updateData(newData, adminToken || undefined).catch(handleAuthFailure);
     });
   };
 
@@ -612,7 +755,7 @@ export function AdminPanel() {
         newData[c] = JSON.parse(JSON.stringify((defaultData as any)[c] || []));
       });
       setLocalData(newData);
-      updateData(newData, adminToken || undefined).catch(() => {});
+      updateData(newData, adminToken || undefined).catch(handleAuthFailure);
     });
   };
 
@@ -633,7 +776,7 @@ export function AdminPanel() {
         }
       });
       setLocalData(newData);
-      updateData(newData, adminToken || undefined).catch(() => {});
+      updateData(newData, adminToken || undefined).catch(handleAuthFailure);
     });
   };
 
@@ -1220,6 +1363,54 @@ export function AdminPanel() {
       );
     }
 
+    const captchaBlock = (
+      <div className="mb-5">
+        <div className="flex items-center justify-between mb-1.5">
+          <label className="flex items-center gap-1.5 text-[10px] text-zinc-500 uppercase tracking-widest font-mono">
+            <ShieldCheck size={12} className="text-orange-400" />
+            <span>Captcha Verification</span>
+          </label>
+          <span className="font-mono text-[10px] text-zinc-600">Anti-Bot</span>
+        </div>
+        <div className="flex items-center gap-2 mb-2">
+          <div className="flex-1 h-12 bg-zinc-950 border border-zinc-800 rounded flex items-center justify-center overflow-hidden">
+            {captchaImage ? (
+              <img
+                src={`data:image/svg+xml;base64,${captchaImage}`}
+                alt="Security CAPTCHA verification code"
+                className="h-11 w-auto select-none pointer-events-none"
+              />
+            ) : (
+              <span className="font-mono text-[11px] text-zinc-600">
+                {captchaLoading ? 'Generating code...' : 'Click refresh for code'}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={loadCaptcha}
+            disabled={captchaLoading || loadingAuth}
+            title="Refresh CAPTCHA code"
+            aria-label="Refresh CAPTCHA code"
+            className="h-12 px-3 bg-zinc-950 border border-zinc-800 hover:border-orange-500/60 hover:text-orange-400 text-zinc-400 rounded transition-colors flex items-center justify-center disabled:opacity-50 cursor-pointer shrink-0"
+          >
+            <RefreshCw size={15} className={captchaLoading ? 'animate-spin' : ''} />
+          </button>
+        </div>
+        <input
+          type="text"
+          value={captchaAnswer}
+          onChange={(e) => setCaptchaAnswer(e.target.value.toUpperCase())}
+          maxLength={8}
+          autoComplete="off"
+          spellCheck={false}
+          className="w-full bg-zinc-950 border border-zinc-800 rounded p-2.5 text-sm font-mono tracking-[0.25em] uppercase text-zinc-200 focus:border-orange-500 outline-none placeholder:tracking-normal placeholder:normal-case"
+          placeholder="Enter verification code..."
+        />
+        {authErr && <div className="text-red-400 text-xs font-mono mt-2">{authErr}</div>}
+      </div>
+    );
+
     if (authMode === 'unclaimed') {
       return (
         <div className="w-full h-[calc(100vh-100px)] flex items-center justify-center p-6">
@@ -1244,7 +1435,7 @@ export function AdminPanel() {
                   placeholder="Minimum 8 characters..."
                 />
               </div>
-              <div className="mb-5">
+              <div className="mb-4">
                 <label className="block text-[10px] text-zinc-500 uppercase tracking-widest mb-1.5 font-mono">Confirm Passphrase</label>
                 <input
                   type="password"
@@ -1253,12 +1444,12 @@ export function AdminPanel() {
                   className="w-full bg-zinc-950 border border-zinc-800 rounded p-2.5 text-sm font-mono text-zinc-200 focus:border-orange-500 outline-none"
                   placeholder="Re-enter passphrase..."
                 />
-                {authErr && <div className="text-red-400 text-xs font-mono mt-2">{authErr}</div>}
               </div>
+              {captchaBlock}
               <button
                 type="submit"
-                disabled={loadingAuth}
-                className="w-full bg-orange-500 text-zinc-950 font-bold font-mono text-xs py-2.5 rounded hover:bg-orange-400 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+                disabled={loadingAuth || !captchaToken}
+                className="w-full bg-orange-500 text-zinc-950 font-bold font-mono text-xs py-2.5 rounded hover:bg-orange-400 disabled:opacity-50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Lock size={13} />
                 <span>{loadingAuth ? 'INITIALIZING...' : 'CLAIM & UNLOCK PANEL'}</span>
@@ -1279,7 +1470,7 @@ export function AdminPanel() {
           <h2 className="text-xl font-sans font-semibold mb-2 text-zinc-100">Restricted Control Panel</h2>
           <p className="text-xs text-zinc-400 font-body mb-6">Enter master administrative passphrase to manage portfolio records and database state.</p>
           <form onSubmit={handleLogin}>
-            <div className="mb-5">
+            <div className="mb-4">
               <label className="block text-[10px] text-zinc-500 uppercase tracking-widest mb-1.5 font-mono">Passphrase</label>
               <input
                 type="password"
@@ -1289,12 +1480,12 @@ export function AdminPanel() {
                 className="w-full bg-zinc-950 border border-zinc-800 rounded p-2.5 text-sm font-mono text-zinc-200 focus:border-orange-500 outline-none"
                 placeholder="Enter passphrase..."
               />
-              {authErr && <div className="text-red-400 text-xs font-mono mt-2">{authErr}</div>}
             </div>
+            {captchaBlock}
             <button 
               type="submit" 
-              disabled={loadingAuth}
-              className="w-full bg-orange-500 text-zinc-950 font-bold font-mono text-xs py-2.5 rounded hover:bg-orange-400 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+              disabled={loadingAuth || !captchaToken}
+              className="w-full bg-orange-500 text-zinc-950 font-bold font-mono text-xs py-2.5 rounded hover:bg-orange-400 disabled:opacity-50 transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <Lock size={13} />
               <span>{loadingAuth ? 'VERIFYING CREDENTIALS...' : 'AUTHENTICATE & UNLOCK'}</span>

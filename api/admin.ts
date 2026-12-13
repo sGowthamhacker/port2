@@ -4,6 +4,15 @@ import {
   mergeContactRepliesFromSupabase,
   deleteContactReplyFromSupabase,
 } from '../lib/contactReplyStore.js';
+import {
+  ADMIN_SESSION_TTL_MS,
+  revokeAdminJti,
+  isAdminJtiRevoked,
+} from '../lib/adminSessionStore.js';
+import {
+  createCaptchaChallenge,
+  verifyCaptchaChallenge,
+} from '../lib/adminCaptcha.js';
 
 function getSupabaseConfig() {
   const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
@@ -64,7 +73,7 @@ function issueAdminToken(): string | null {
   const payload = {
     role: 'admin',
     iat: now,
-    exp: now + 4 * 60 * 60 * 1000,
+    exp: now + ADMIN_SESSION_TTL_MS,
     jti: crypto.randomUUID(),
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -75,16 +84,18 @@ function issueAdminToken(): string | null {
   return `${payloadB64}.${sigB64}`;
 }
 
-function verifyAdminToken(authHeader?: string): boolean {
-  if (!authHeader || typeof authHeader !== 'string') return false;
+async function verifyAdminToken(
+  authHeader?: string
+): Promise<{ valid: boolean; jti?: string; exp?: number }> {
+  if (!authHeader || typeof authHeader !== 'string') return { valid: false };
   const secret = getSessionSecret();
-  if (!secret) return false;
+  if (!secret) return { valid: false };
 
   const match = authHeader.match(/^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/);
-  if (!match) return false;
+  if (!match) return { valid: false };
   const token = match[1];
   const [payloadB64, sigB64] = token.split('.');
-  if (!payloadB64 || !sigB64) return false;
+  if (!payloadB64 || !sigB64) return { valid: false };
 
   const expectedSig = crypto
     .createHmac('sha256', secret)
@@ -93,19 +104,26 @@ function verifyAdminToken(authHeader?: string): boolean {
   const sigBuf = Buffer.from(sigB64, 'utf8');
   const expBuf = Buffer.from(expectedSig, 'utf8');
   if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-    return false;
+    return { valid: false };
   }
 
   try {
     const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-    return (
-      parsed?.role === 'admin' &&
-      typeof parsed?.exp === 'number' &&
-      parsed.exp > Date.now() &&
-      typeof parsed?.jti === 'string'
-    );
+    if (
+      parsed?.role !== 'admin' ||
+      typeof parsed?.exp !== 'number' ||
+      parsed.exp <= Date.now() ||
+      typeof parsed?.jti !== 'string'
+    ) {
+      return { valid: false };
+    }
+    const revoked = await isAdminJtiRevoked(parsed.jti, getSupabaseConfig());
+    if (revoked) {
+      return { valid: false };
+    }
+    return { valid: true, jti: parsed.jti, exp: parsed.exp };
   } catch {
-    return false;
+    return { valid: false };
   }
 }
 
@@ -225,9 +243,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({ configured: false, mode: 'unclaimed' });
   }
 
+  // GET /api/admin/captcha
+  if (method === 'GET' && route === 'captcha') {
+    const secret = getSessionSecret();
+    if (!secret) {
+      return res.status(500).json({ error: 'Server session secret is not configured.' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json(createCaptchaChallenge(secret));
+  }
+
   // POST /api/admin/claim
   if (method === 'POST' && route === 'claim') {
     try {
+      const secret = getSessionSecret();
+      if (!secret) {
+        return res.status(500).json({ error: 'Server session secret is not configured.' });
+      }
       const envPasscode = (process.env.ADMIN_PASSCODE || '').trim();
       if (envPasscode.length > 0) {
         return res.status(403).json({ error: 'Admin passphrase is already configured via server secrets.' });
@@ -243,6 +275,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(403).json({ error: 'Admin passphrase has already been claimed.' });
       }
       const body = parseJsonBody(req);
+      const captchaCheck = verifyCaptchaChallenge({
+        secret,
+        challengeToken: body?.captchaToken,
+        answer: body?.captchaAnswer,
+      });
+      if (!captchaCheck.ok) {
+        return res.status(400).json({ error: captchaCheck.error, captchaError: true });
+      }
       const passcode = typeof body?.passcode === 'string' ? body.passcode : '';
       if (passcode.trim().length < 8 || passcode.length > 128) {
         return res.status(400).json({ error: 'Passphrase must be between 8 and 128 characters.' });
@@ -262,7 +302,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // POST /api/admin/login
   if (method === 'POST' && route === 'login') {
+    const secret = getSessionSecret();
+    if (!secret) {
+      return res.status(500).json({ error: 'Server session secret is not configured.' });
+    }
     const body = parseJsonBody(req);
+    const captchaCheck = verifyCaptchaChallenge({
+      secret,
+      challengeToken: body?.captchaToken,
+      answer: body?.captchaAnswer,
+    });
+    if (!captchaCheck.ok) {
+      return res.status(400).json({ error: captchaCheck.error, captchaError: true });
+    }
+
     const passcode = typeof body?.passcode === 'string' ? body.passcode : '';
     if (!passcode || passcode.length > 128) {
       return res.status(400).json({ error: 'Please enter a valid passphrase.' });
@@ -298,11 +351,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // Protected admin routes below require valid Bearer token
-  if (!verifyAdminToken(req.headers.authorization)) {
+  const authCheck = await verifyAdminToken(req.headers.authorization);
+  if (!authCheck.valid) {
     return res.status(401).json({ error: 'Unauthorized: valid admin session required.' });
   }
 
   if (method === 'POST' && route === 'logout') {
+    await revokeAdminJti(authCheck.jti, authCheck.exp, getSupabaseConfig());
     return res.status(200).json({ ok: true });
   }
 

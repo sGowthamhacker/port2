@@ -157,7 +157,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      throw new Error(errBody.error || `Failed to save changes (${res.status})`);
+      const err: any = new Error(errBody.error || `Failed to save changes (${res.status})`);
+      err.status = res.status;
+      throw err;
     }
   };
 
@@ -181,7 +183,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      throw new Error(errBody.error || `Failed to reset database (${res.status})`);
+      const err: any = new Error(errBody.error || `Failed to reset database (${res.status})`);
+      err.status = res.status;
+      throw err;
     }
   };
 
