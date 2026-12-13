@@ -36,7 +36,8 @@ import {
   Columns,
   Maximize2,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  ArrowLeft
 } from 'lucide-react';
 
 // Lightweight pure-JS YAML stringifier & parser for portfolio data
@@ -1513,16 +1514,25 @@ export function AdminPanel() {
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                {/* Message List Sidebar */}
-                <div className="lg:col-span-1 border border-zinc-800 rounded-lg bg-zinc-950/60 overflow-hidden divide-y divide-zinc-800/60 max-h-[500px] overflow-y-auto">
+                {/* Message List Sidebar (hidden on mobile when a message is opened) */}
+                <div
+                  className={`${
+                    selectedMessage ? 'hidden lg:block' : 'block'
+                  } lg:col-span-1 border border-zinc-800 rounded-lg bg-zinc-950/60 overflow-hidden divide-y divide-zinc-800/60 max-h-[500px] overflow-y-auto`}
+                >
                   {contactsList.map((c, idx) => {
-                    const isSelected = selectedMessage?.id === c.id || (!selectedMessage && idx === 0);
+                    const isActiveExplicit = selectedMessage?.id === c.id;
+                    const isDesktopDefault = !selectedMessage && idx === 0;
                     return (
                       <div
                         key={c.id || idx}
                         onClick={() => setSelectedMessage(c)}
                         className={`p-3.5 cursor-pointer transition-colors ${
-                          isSelected ? 'bg-zinc-800/90 border-l-2 border-orange-500' : 'hover:bg-zinc-900/50'
+                          isActiveExplicit
+                            ? 'bg-zinc-800/90 border-l-2 border-orange-500'
+                            : isDesktopDefault
+                              ? 'lg:bg-zinc-800/90 lg:border-l-2 lg:border-orange-500 hover:bg-zinc-900/50'
+                              : 'hover:bg-zinc-900/50'
                         }`}
                       >
                         <div className="flex items-center justify-between text-xs mb-1">
@@ -1533,18 +1543,38 @@ export function AdminPanel() {
                         </div>
                         <div className="font-mono text-[11px] text-orange-400/90 truncate mb-1">{c.email}</div>
                         <div className="text-[11px] text-zinc-400 truncate line-clamp-1">{c.message}</div>
+                        {c.ai_reply_body && (
+                          <div className="mt-1.5 flex items-center gap-1 font-mono text-[10px] text-emerald-400/90">
+                            <Check size={10} />
+                            <span>AI Replied</span>
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
 
-                {/* Message Details Preview */}
-                <div className="lg:col-span-2 border border-zinc-800 rounded-lg bg-zinc-900/50 p-5 flex flex-col min-h-[300px]">
+                {/* Message Details Preview (on mobile, shown ONLY when a contact is clicked) */}
+                <div
+                  className={`${
+                    selectedMessage ? 'flex' : 'hidden lg:flex'
+                  } lg:col-span-2 border border-zinc-800 rounded-lg bg-zinc-900/50 p-4 sm:p-5 flex-col min-h-[300px]`}
+                >
                   {(() => {
                     const current = selectedMessage || contactsList[0];
                     if (!current) return null;
                     return (
                       <div className="space-y-4 flex-1 flex flex-col">
+                        <div className="lg:hidden pb-2.5 border-b border-zinc-800/80 flex items-center justify-between">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedMessage(null)}
+                            className="px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-mono text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <ArrowLeft size={13} />
+                            <span>Back to All Messages</span>
+                          </button>
+                        </div>
                         <div className="border-b border-zinc-800 pb-3 flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <h4 className="font-sans font-bold text-base text-zinc-100">{current.name}</h4>
@@ -1583,12 +1613,50 @@ export function AdminPanel() {
                           </div>
                         )}
 
-                        {/* Message Body */}
-                        <div className="flex-1 bg-zinc-950/80 border border-zinc-800 rounded-lg p-4 font-mono text-xs text-zinc-200 whitespace-pre-wrap leading-relaxed">
-                          {current.message}
+                        {/* Message Body + Saved AI Reply */}
+                        <div className="flex-1 space-y-3">
+                          <div className="bg-zinc-950/80 border border-zinc-800 rounded-lg p-4 font-mono text-xs text-zinc-200 whitespace-pre-wrap leading-relaxed">
+                            <div className="text-[10px] uppercase tracking-wider text-zinc-500 mb-2 font-bold">
+                              Visitor Message
+                            </div>
+                            {current.message}
+                          </div>
+
+                          {current.ai_reply_body ? (
+                            <div className="bg-zinc-950/90 border border-orange-500/30 rounded-lg p-4 font-mono text-xs text-zinc-200 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-2">
+                                <div className="flex items-center gap-1.5 text-[11px] font-bold text-orange-400 uppercase tracking-wider">
+                                  <Sparkles size={12} />
+                                  <span>AI Reply Sent</span>
+                                  {current.ai_reply_source && (
+                                    <span className="text-[10px] font-normal text-zinc-400 normal-case">
+                                      · {current.ai_reply_source}
+                                    </span>
+                                  )}
+                                </div>
+                                {current.ai_replied_at && (
+                                  <span className="text-[10px] text-zinc-500">
+                                    {new Date(current.ai_replied_at).toLocaleString()}
+                                  </span>
+                                )}
+                              </div>
+                              {current.ai_reply_subject && (
+                                <div className="text-[11px] text-zinc-400">
+                                  <span className="text-zinc-500">Subject:</span> {current.ai_reply_subject}
+                                </div>
+                              )}
+                              <div className="text-zinc-200 whitespace-pre-wrap leading-relaxed">
+                                {current.ai_reply_body}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="bg-zinc-950/40 border border-zinc-800/70 rounded-lg px-4 py-2.5 font-mono text-[11px] text-zinc-500">
+                              No AI reply recorded for this inquiry yet.
+                            </div>
+                          )}
                         </div>
 
-                        <div className="pt-2 flex justify-end gap-3">
+                        <div className="pt-2 flex flex-wrap justify-end gap-3">
                           <button
                             type="button"
                             onClick={() => handleDeleteContact(current.id)}

@@ -1,5 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
+import {
+  mergeContactRepliesFromSupabase,
+  deleteContactReplyFromSupabase,
+} from '../lib/contactReplyStore.js';
 
 function getSupabaseConfig() {
   const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
@@ -363,7 +367,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         throw new Error(`Failed loading contacts (${response.status}): ${errText}`);
       }
       const records = await response.json();
-      return res.status(200).json({ contacts: Array.isArray(records) ? records : [] });
+      const merged = await mergeContactRepliesFromSupabase(
+        cfg,
+        Array.isArray(records) ? records : []
+      );
+      return res.status(200).json({ contacts: merged });
     } catch (error: any) {
       console.error('Admin Contacts Fetch Error:', error);
       return res.status(500).json({ error: error?.message || 'Failed to load contacts.' });
@@ -394,6 +402,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const errText = await response.text().catch(() => '');
         throw new Error(`Failed deleting contact (${response.status}): ${errText}`);
       }
+      await deleteContactReplyFromSupabase(cfg, id).catch(() => {});
       return res.status(200).json({ ok: true });
     } catch (error: any) {
       console.error('Admin Contact Delete Error:', error);

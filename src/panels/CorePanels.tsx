@@ -1506,6 +1506,7 @@ export function Contact() {
   const { contactInfo, socialLinks } = data;
   const [form, setForm] = useState({name:'', email:'', message:''});
   const [status, setStatus] = useState<'draft'|'sending...'|'202 Accepted'|'error'>('draft');
+  const [autoReplied, setAutoReplied] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [verifyState, setVerifyState] = useState<'idle'|'verifying'|'verified'>('idle');
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
@@ -1525,6 +1526,7 @@ export function Contact() {
     }
 
     setErrorMessage('');
+    setAutoReplied(false);
     setStatus('sending...');
 
     const submissionPayload = {
@@ -1545,7 +1547,9 @@ export function Contact() {
       });
 
       if (response.ok) {
+        const resJson = await response.json().catch(() => ({}));
         playCyberSuccessSound();
+        setAutoReplied(Boolean(resJson?.autoReplied));
         setStatus('202 Accepted');
       } else {
         const resJson = await response.json().catch(() => ({}));
@@ -1654,6 +1658,14 @@ export function Contact() {
                 {status === 'sending...' ? 'Transmitting...' : status === '202 Accepted' ? 'Request Sent ✓' : 'Send request ▸'}
               </button>
             </div>
+
+            {status === '202 Accepted' && (
+              <div className="font-mono text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded px-3 py-2">
+                {autoReplied
+                  ? 'Message received. Check your inbox for a quick reply.'
+                  : 'Message received. Gowtham will review your inquiry and reply soon.'}
+              </div>
+            )}
           </form>
           
           <div className="mt-5 pt-3 border-t border-zinc-800/50 space-y-2 font-mono text-xs">

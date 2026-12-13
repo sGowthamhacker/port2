@@ -15,6 +15,16 @@ import {
   type ResponseStyle,
 } from "./lib/askAiWorkflow";
 import { getGeminiApiKeys, streamGeminiFallback } from "./lib/geminiClient";
+import {
+  buildContactAutoReplyEmail,
+  shouldSkipAutoReply,
+  waitForReplyWindow,
+} from "./lib/contactAutoReply";
+import {
+  saveContactReplyToSupabase,
+  mergeContactRepliesFromSupabase,
+  deleteContactReplyFromSupabase,
+} from "./lib/contactReplyStore";
 
 const SESSION_SECRET = (() => {
   const explicit = (process.env.ADMIN_SESSION_SECRET || "").trim();
@@ -35,6 +45,10 @@ const memoryContacts: Array<{
   name: string;
   email: string;
   message: string;
+  ai_reply_subject?: string;
+  ai_reply_body?: string;
+  ai_reply_source?: string;
+  ai_replied_at?: string;
   created_at: string;
 }> = [];
 
@@ -657,7 +671,11 @@ async function startServer() {
           throw new Error(`Failed loading contacts (${response.status}): ${errText}`);
         }
         const records = await response.json();
-        return res.json({ contacts: Array.isArray(records) ? records : [] });
+        const merged = await mergeContactRepliesFromSupabase(
+          cfg,
+          Array.isArray(records) ? records : []
+        );
+        return res.json({ contacts: merged });
       }
 
       return res.json({ contacts: memoryContacts });
@@ -691,6 +709,7 @@ async function startServer() {
           const errText = await response.text().catch(() => "");
           throw new Error(`Failed deleting contact (${response.status}): ${errText}`);
         }
+        await deleteContactReplyFromSupabase(cfg, id).catch(() => {});
       } else {
         const idx = memoryContacts.findIndex((c) => c.id === id);
         if (idx !== -1) memoryContacts.splice(idx, 1);
@@ -713,6 +732,7 @@ async function startServer() {
     }
 
     try {
+      const requestStartedAt = Date.now();
       const rawName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
       const rawEmail = typeof req.body?.email === "string" ? req.body.email.trim() : "";
       const rawMessage = typeof req.body?.message === "string" ? req.body.message.trim() : "";
@@ -729,6 +749,8 @@ async function startServer() {
       const createdAt = new Date().toISOString();
       const cfg = getSupabaseServerConfig();
       let stored = false;
+      let insertedContactId: string | null = null;
+      let memoryContactEntry: (typeof memoryContacts)[number] | null = null;
 
       if (cfg.hasServiceRole) {
         try {
@@ -738,7 +760,7 @@ async function startServer() {
               apikey: cfg.serviceKey,
               Authorization: `Bearer ${cfg.serviceKey}`,
               "Content-Type": "application/json",
-              Prefer: "return=minimal",
+              Prefer: "return=representation",
             },
             body: JSON.stringify({
               name: rawName,
@@ -748,17 +770,24 @@ async function startServer() {
             }),
           });
           stored = dbRes.ok;
+          if (dbRes.ok) {
+            const rows = await dbRes.json().catch(() => null);
+            if (Array.isArray(rows) && rows[0]?.id) {
+              insertedContactId = String(rows[0].id);
+            }
+          }
         } catch (dbErr) {
           console.error("Failed storing contact in Supabase:", dbErr);
         }
       } else {
-        memoryContacts.unshift({
+        memoryContactEntry = {
           id: crypto.randomUUID(),
           name: rawName,
           email: rawEmail,
           message: rawMessage,
           created_at: createdAt,
-        });
+        };
+        memoryContacts.unshift(memoryContactEntry);
         stored = true;
       }
 
@@ -767,6 +796,7 @@ async function startServer() {
       const notificationRecipient = (process.env.NOTIFICATION_EMAIL || smtpUser).trim();
 
       let emailed = false;
+      let autoReplied = false;
       if (smtpUser && smtpPass) {
         const safeSubjectName = stripHeaderControls(rawName).slice(0, 80);
         const safeEmail = stripHeaderControls(rawEmail);
@@ -845,8 +875,54 @@ async function startServer() {
           text: `New Portfolio Message\n\nName: ${rawName}\nEmail: ${safeEmail}\nDate: ${timestamp}\n\nMessage:\n${rawMessage}\n\nReply directly to: ${safeEmail}`,
         };
 
+        const shouldReply = !shouldSkipAutoReply(safeEmail, smtpUser, notificationRecipient);
+        const replyContentPromise = shouldReply
+          ? buildContactAutoReplyEmail({
+              name: rawName,
+              email: safeEmail,
+              message: rawMessage,
+              replyToEmail: notificationRecipient || smtpUser,
+            }).catch((err) => {
+              console.error("Contact Reply Build Error:", err);
+              return null;
+            })
+          : Promise.resolve(null);
+
         await transporter.sendMail(mailOptions);
         emailed = true;
+
+        if (shouldReply) {
+          try {
+            const replyContent = await replyContentPromise;
+            if (replyContent) {
+              await waitForReplyWindow(requestStartedAt);
+              await transporter.sendMail({
+                from: `"Gowtham S" <${smtpUser}>`,
+                to: safeEmail,
+                replyTo: stripHeaderControls(notificationRecipient || smtpUser),
+                subject: replyContent.subject,
+                html: replyContent.html,
+                text: replyContent.text,
+              });
+              autoReplied = true;
+              const replyRecord = {
+                ai_reply_subject: replyContent.subject,
+                ai_reply_body: replyContent.body,
+                ai_reply_source: replyContent.source,
+                ai_replied_at: new Date().toISOString(),
+              };
+              if (cfg.hasServiceRole && insertedContactId) {
+                await saveContactReplyToSupabase(cfg, insertedContactId, replyRecord).catch(
+                  (saveErr) => console.error("Contact Reply DB Save Error:", saveErr)
+                );
+              } else if (memoryContactEntry) {
+                Object.assign(memoryContactEntry, replyRecord);
+              }
+            }
+          } catch (autoReplyErr) {
+            console.error("Contact Auto-Reply Error:", autoReplyErr);
+          }
+        }
       }
 
       if (!stored && !emailed) {
@@ -859,6 +935,7 @@ async function startServer() {
         success: true,
         stored,
         emailed,
+        autoReplied,
         message: "Inquiry received successfully.",
       });
     } catch (err: any) {

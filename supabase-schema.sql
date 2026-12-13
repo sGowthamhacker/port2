@@ -5,14 +5,23 @@ CREATE TABLE IF NOT EXISTS portfolio (
   updated_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 
--- 2. Create the Contacts Table (stores messages from the contact form)
+-- 2. Create the Contacts Table (stores messages from the contact form + AI reply details)
 CREATE TABLE IF NOT EXISTS contacts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL,
   email text NOT NULL,
   message text NOT NULL,
+  ai_reply_subject text,
+  ai_reply_body text,
+  ai_reply_source text,
+  ai_replied_at timestamp with time zone,
   created_at timestamp with time zone DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS ai_reply_subject text;
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS ai_reply_body text;
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS ai_reply_source text;
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS ai_replied_at timestamp with time zone;
 
 -- 3. Create the Admin Auth Table (stores ONLY server-hashed passphrases, never plaintext)
 CREATE TABLE IF NOT EXISTS admin_auth (
