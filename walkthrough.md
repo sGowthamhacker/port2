@@ -1,150 +1,153 @@
 # Security Summary
 
-**Reviewed Files**: 14
-**Issues Resolved**: 10
+**Reviewed Areas**: Backend APIs (`server.ts`, `api/*`, `lib/*`), Client Views (`src/*`), Database Schema & RLS (`supabase-schema.sql`), Build & Environment Config
+**Issues Resolved**: 14
 
 ### Issues Resolved
 | Area | File | Line | What Was Happening | Impact | Status | How It Was Fixed |
 |---|---|---|---|---|---|---|
-| Hardcoded Admin Passphrase | `src/panels/AdminPanel.tsx` | 405 | A fallback admin passphrase literal (`gowthamsech1`) was embedded directly in client-side code and shipped in the JS bundle. | High | Fixed | Removed all hardcoded passphrases; login now verifies against server-side `ADMIN_PASSCODE` or a one-time server-claimed scrypt hash. |
-| Client-Side Auth & Plaintext DB Secrets | `src/panels/AdminPanel.tsx`, `supabase-schema.sql` | 364, 24 | The browser queried `admin_auth` directly using the anon key, and `supabase-schema.sql` seeded a plaintext password with a public `SELECT` policy. | High | Fixed | Removed client access to `admin_auth`, replaced plaintext seeding with `scrypt` hashing in `server.ts`, and removed all public policies on `admin_auth`. |
-| Unauthenticated Portfolio Writes & Resets | `src/context/DataContext.tsx`, `supabase-schema.sql` | 131, 37 | Any visitor could overwrite or wipe the entire portfolio (`id=1`) via the Supabase anon key because `portfolio` allowed `FOR ALL USING (true)`. | High | Fixed | Restricted `portfolio` RLS to `SELECT` only (`id IN (1, 999)`) and routed all updates/resets through `PUT /api/admin/portfolio` and `POST /api/admin/portfolio/reset` guarded by HMAC Bearer tokens. |
-| Exposed Contact PII & Unauthenticated Deletes | `src/panels/AdminPanel.tsx`, `src/panels/CorePanels.tsx`, `supabase-schema.sql` | 255, 1017, 41 | Visitor contact submissions (names, emails, messages) were readable and deletable by anyone using the Supabase anon key. | High | Fixed | Locked `contacts` RLS to deny all public `SELECT`/`INSERT`/`UPDATE`/`DELETE`; moved submissions to `POST /api/contact` and inbox reads/deletes to admin-authenticated `/api/admin/contacts` routes using `SUPABASE_SERVICE_ROLE_KEY`. |
-| Unauthenticated Visit Counter Tampering | `src/components/Layout.tsx` | 386 | The browser directly `PATCH`ed `portfolio` row `999` using the public anon key. | Medium | Fixed | Replaced direct browser database writes with `POST /api/visit`, which increments the counter server-side with rate limiting. |
-| Stored Cross-Site Scripting (HTML Rendering) | `src/panels/MiscPanels.tsx` | 407 | Experience detail text was rendered with `dangerouslySetInnerHTML`, allowing injected HTML/scripts in portfolio data to execute. | High | Fixed | Replaced `dangerouslySetInnerHTML` with safe `ReactMarkdown` rendering (which escapes raw HTML tags). |
-| Unsafe URL & Media URI Handling | `src/panels/ToolPanels.tsx`, `src/panels/CorePanels.tsx`, `src/components/Layout.tsx`, `src/components/DocumentViewer.tsx` | 246, 211, 344, 22 | Project preview iframes, resume downloads, Google Drive embeds, and social links accepted unvalidated URLs including `javascript:` or arbitrary `data:` URIs. | Medium | Fixed | Added `src/utils/url.ts` (`getSafeHttpUrl`, `getSafeMediaUrl`, `getSafeGoogleDrivePreviewUrl`) to allow only `http:`/`https:` links and safe `image/*` or `application/pdf` base64 URIs. |
-| HTML & Header Injection in Email Alerts | `server.ts`, `api/contact.ts` | 156, 58 | Unescaped contact form `name`, `email`, and `message` values were interpolated directly into notification email HTML and headers. | Medium | Fixed | Added input length/email validation, CR/LF stripping on headers/subjects, HTML entity escaping on all interpolated fields, and rate limiting. |
-| Wildcard CORS on Contact Endpoint | `api/contact.ts` | 6 | `Access-Control-Allow-Origin: *` was set unconditionally on the serverless contact handler. | Low | Fixed | Scoped `Access-Control-Allow-Origin` to the configured `APP_URL` origin instead of a wildcard. |
-| Vulnerable Runtime Dependencies | `package.json` | 21, 25, 30 | `nodemailer` (`<=10.1.3`) and `vite` (`<=6.4.3`) had known advisories; `express` was behind patch releases. | High | Fixed | Upgraded `nodemailer` to `^10.6.6`, `vite` to `^6.4.6`, and `express` to `^4.22.3` via package manager. |
-| External Database Migration & Key Rotation | `supabase-schema.sql`, `.env.example` | 1 | Live Supabase instance (`hawbcxnovpycbvvvhqmc`) still requires executing the updated RLS SQL, setting `SUPABASE_SERVICE_ROLE_KEY`, rotating the anon key, and optionally moving base64 assets out of `portfolio.content`. | High | Needs Follow-Up | Apply `supabase-schema.sql` in Supabase SQL Editor, set `SUPABASE_SERVICE_ROLE_KEY` & `ADMIN_PASSCODE` in server secrets, rotate the Supabase keys, and move résumé/avatar assets to Supabase Storage if desired. |
+| Leftover Credential & API Hint Scripts | `fix_smtp_env.cjs`, `fix_supabase_env.cjs`, `openapi.json` | 1 | Deleted scratch files had contained a plaintext Gmail App Password, a hardcoded Supabase anon token, and internal `service_role` notes. | High | Needs Follow-Up | Deleted `fix_smtp_env.cjs`, `fix_supabase_env.cjs`, and `openapi.json` from the repository; **revoke and regenerate the Gmail App Password** for `securityresearchers.in@gmail.com` in Google Account settings. |
+| Public Key-Count & Status Diagnostics | `api/ask-ai.ts`, `server.ts` | 428, 1370 | Unauthenticated `POST /api/ask-ai` failure responses included a `diagnostics` payload revealing configured API key counts (`openRouterKeys`, `geminiKeys`) and upstream status codes. | Medium | Fixed | Removed `diagnostics` from all public HTTP responses (`429`, `503`) while keeping detailed logging strictly in server logs (`console.error`). |
+| Raw Database Error Disclosure | `api/admin.ts`, `server.ts` | 186, 238, 325 | Admin endpoints and `/api/ping-db` forwarded raw Supabase HTTP error bodies (`errText`) and exception strings directly to clients on failure. | Medium | Fixed | Logged detailed database status codes and bodies strictly on the server and returned generic error messages to callers. |
+| Unvalidated Certificate & Avatar Image URLs | `src/panels/ToolPanels.tsx`, `src/panels/MiscPanels.tsx` | 798, 704, 894 | Certificate thumbnail badges and blog author avatars rendered `imageUrl` and `avatarUrl` without URL scheme validation. | Medium | Fixed | Enforced `getSafeMediaUrl` before rendering certificate thumbnails or blog author avatars, rejecting unsafe schemes such as `javascript:` or non-image `data:` payloads. |
+| Unencoded `mailto:` Email Links | `src/panels/AdminPanel.tsx`, `src/panels/CorePanels.tsx` | 1820, 1908, 248, 1685 | Contact inbox `mailto:` reply links and profile email links interpolated email strings without URI encoding. | Low | Fixed | Wrapped dynamic email values with `encodeURIComponent(...)` inside `mailto:` `href` attributes to prevent query-parameter injection. |
+| Hardcoded Admin Passphrase | `src/panels/AdminPanel.tsx` | — | A fallback admin passphrase literal (`gowthamsech1`) was previously embedded directly in client-side code. | High | Fixed | Removed all hardcoded passphrases; login verifies server-side against `ADMIN_PASSCODE` or a one-time server-claimed scrypt hash. |
+| Client-Side Auth & Plaintext DB Secrets | `src/panels/AdminPanel.tsx`, `supabase-schema.sql` | — | The browser previously queried `admin_auth` directly using the anon key and seeded plaintext passwords. | High | Fixed | Removed client access to `admin_auth`, moved credential checks server-side using `scrypt`, and removed all public policies on `admin_auth`. |
+| Unauthenticated Portfolio Writes & Resets | `src/context/DataContext.tsx`, `supabase-schema.sql` | 37 | Visitors could previously overwrite or wipe row `id=1` via permissive `portfolio` RLS. | High | Fixed | Restricted `portfolio` RLS to `SELECT` only (`id IN (1, 999)`) and routed updates/resets through Bearer-authenticated backend routes. |
+| Exposed Contact PII & Unauthenticated Deletes | `src/panels/AdminPanel.tsx`, `supabase-schema.sql` | 41 | Visitor contact submissions were previously readable and deletable via the Supabase anon key. | High | Fixed | Locked `contacts` RLS to deny all public access; contact submissions go through `POST /api/contact` and inbox reads/deletes require an authenticated admin session. |
+| Unauthenticated Visit Counter Tampering | `src/components/Layout.tsx` | — | The browser previously patched `portfolio` row `999` directly with the public anon key. | Medium | Fixed | Replaced direct browser writes with `POST /api/visit`, which increments the counter server-side with rate limiting. |
+| Unsafe HTML Rendering in Experience Details | `src/panels/MiscPanels.tsx` | — | Experience detail text previously used `dangerouslySetInnerHTML`, allowing injected markup to execute. | High | Fixed | Replaced with `ReactMarkdown` (without `rehype-raw`), rendering text safely without executing raw HTML tags. |
+| Unsafe URL & Media URI Handling | `src/utils/url.ts`, `src/components/DocumentViewer.tsx` | 1, 16 | Project iframes, resume viewers, Google Drive embeds, and social links accepted unvalidated URLs. | Medium | Fixed | Added `getSafeHttpUrl`, `getSafeMediaUrl`, and `getSafeGoogleDrivePreviewUrl` to allow only `http:`/`https:` links and safe `image/*` or `application/pdf` base64 URIs. |
+| HTML & Header Injection in Email Alerts | `server.ts`, `api/contact.ts` | 773, 50 | Unescaped visitor `name`, `email`, and `message` values were interpolated directly into notification email HTML and headers. | Medium | Fixed | Enforced strict email/length validation, CR/LF control character stripping on headers, HTML entity escaping in templates, and IP rate limiting. |
+| Wildcard CORS & Outdated Runtime Packages | `api/contact.ts`, `package.json` | 6 | `api/contact` allowed wildcard CORS, and runtime packages had known advisories. | High | Fixed | Scoped CORS to configured `APP_URL`, upgraded runtime `express`, `vite`, and `nodemailer` (remaining `npm audit` items are strictly in Vercel CLI/build `devDependencies`). |
 
 ### Safeguards Verified
 | Area | File | How It's Protected |
 |---|---|---|
-| Secrets & Key Boundaries | `.env.example`, `server.ts` | `SUPABASE_SERVICE_ROLE_KEY` and `ADMIN_PASSCODE` are strictly server-side (`process.env`) with no `VITE_` prefix and no hardcoded fallbacks. |
-| Admin Authentication & Sessions | `server.ts`, `src/panels/AdminPanel.tsx` | Passphrases are verified server-side with `crypto.scryptSync` + `crypto.timingSafeEqual`; signed HMAC Bearer tokens are held only in React memory (never `localStorage`) and rate-limited against brute force. |
-| First-Run Preview Usability | `server.ts`, `src/panels/AdminPanel.tsx` | When `ADMIN_PASSCODE` and `admin_auth` are unset, a one-time atomic `/api/admin/claim` setup hashes and stores the initial passphrase and locks itself once claimed. |
-| Database Access Control | `supabase-schema.sql` | RLS enables public `SELECT` only on public `portfolio` rows (`id IN (1, 999)`); `contacts` and `admin_auth` have zero public policies and are accessible only via backend `service_role`. |
-| Safe Rendering & URLs | `src/utils/url.ts`, `src/panels/MiscPanels.tsx` | All HTML sinks are replaced with safe React/Markdown rendering and dynamic `href`/`src` attributes pass protocol and host validation. |
+| Secrets & Key Boundaries | `.env.example`, `.gitignore`, `server.ts` | Private keys (`SUPABASE_SERVICE_ROLE_KEY`, `SMTP_PASS`, `OPENROUTER_API_KEYS`, `GEMINI_API_KEY`, `ADMIN_PASSCODE`, `ADMIN_SESSION_SECRET`) have no `VITE_` prefix, `.env*` is gitignored, and zero secret values remain in repository files. |
+| Admin Authentication, CAPTCHA & Sessions | `lib/adminSessionStore.ts`, `lib/adminCaptcha.ts`, `api/admin.ts`, `server.ts` | Login and initial setup require solving an HMAC-signed SVG CAPTCHA challenge (5-min TTL, single-use replay protection). Verified sessions last 30 minutes (`ADMIN_SESSION_TTL_MS`), re-prompt automatically upon expiry, and revoke server-side on Lock Panel via `POST /api/admin/logout`. |
+| Locked Research Writeup Privacy | `lib/askAiWorkflow.ts` | `sanitizePortfolioForWorkflow` strips `summary` details whenever a finding has `locked !== false`, ensuring AskAI never reveals private writeups before public unlock. |
+| Database Access Control & Private Rows | `supabase-schema.sql`, `lib/adminSessionStore.ts`, `lib/contactReplyStore.ts` | Public `SELECT` on `portfolio` is strictly scoped to `id IN (1, 999)`, keeping private rows (`997` revoked session tokens, `998` AI reply history) and tables (`contacts`, `admin_auth`) inaccessible to the browser anon key. |
+| Safe Rendering & URLs | `src/utils/url.ts`, `src/panels/*.tsx` | `ReactMarkdown` runs without `rehype-raw`, dynamic `href`/`src` links pass `getSafeHttpUrl`/`getSafeMediaUrl`, and `mailto:` targets use `encodeURIComponent`. |
 
 ---
 
 ## PoC Verification
 
-### 1. Hardcoded Passphrase & Client-Side Admin Bypass
+### 1. AskAI Key-Inventory & Upstream Diagnostic Leakage
+#### Summary
+| Field | Value |
+|---|---|
+| Issue Type | Information Exposure Through Error Response |
+| Impact | Medium |
+| Affected File | `api/ask-ai.ts:427`, `server.ts:1369` |
+| Test Scenario | Trigger all AskAI fallback providers to fail (e.g., upstream 429 or missing/invalid provider credentials) via `POST /api/ask-ai` |
+
+#### How It Was Fixed
+Removed the `diagnostics` object (`openRouterKeys`, `geminiKeys`, `openRouterStatus`, `geminiStatus`) from all `429` and `503` JSON responses returned to visitors, logging it solely on the server via `console.error`.
+
+#### Step-by-Step Trace
+| Step | What Happens in the Code | Outcome |
+|---|---|---|
+| 1 | Caller sends `POST /api/ask-ai` when upstream models are rate-limited or misconfigured | Fallback loop finishes with `completedStream === false` |
+| 2 | Server calls `console.error("AskAI all fallback models failed:", diagnostics, lastErrorMsg)` | Full key counts and status codes remain in private server logs |
+| 3 | Response builder sends only `{ error: "All AI models are temporarily busy right now. Please try again shortly." }` (`api/ask-ai.ts:437`, `server.ts:1384`) | **No key counts or internal statuses exposed** |
+
+#### Conclusion
+**Fix Verified** - Visitors receive clean retry messaging with zero disclosure of server API key inventory.
+
+---
+
+### 2. Raw Database Error Leakage on Admin & Ping Endpoints
+#### Summary
+| Field | Value |
+|---|---|
+| Issue Type | Internal Error Message Exposure |
+| Impact | Medium |
+| Affected File | `api/admin.ts:187`, `api/admin.ts:402`, `server.ts:325`, `server.ts:648` |
+| Test Scenario | Force a database write/read failure on `PUT /api/admin/portfolio`, `GET /api/admin/contacts`, or `GET /api/ping-db` |
+
+#### How It Was Fixed
+Logged PostgREST status codes and response bodies via `console.error` on the server and returned static generic failure strings (`"Failed to save portfolio."`, `"Failed to load contacts."`, `"Failed to delete contact."`, `"Failed to ping database."`).
+
+#### Step-by-Step Trace
+| Step | What Happens in the Code | Outcome |
+|---|---|---|
+| 1 | Supabase REST returns non-2xx response (e.g., `400`/`500` with PostgREST schema error text) | Server logs `errText` internally via `console.error` |
+| 2 | Handler throws static error string instead of interpolating `errText` | `catch` block returns fixed HTTP `500` JSON error (`api/admin.ts:403`, `server.ts:649`) |
+| 3 | Client receives generic message without table names, column details, or upstream payloads | **Blocked Safely** |
+
+#### Conclusion
+**Fix Verified** - Database schema and internal PostgREST error payloads cannot leak in HTTP responses.
+
+---
+
+### 3. Unvalidated Certificate & Avatar Media URLs + `mailto:` Links
+#### Summary
+| Field | Value |
+|---|---|
+| Issue Type | Unsafe Dynamic Media Source & Unencoded Link |
+| Impact | Medium |
+| Affected File | `src/panels/ToolPanels.tsx:798`, `src/panels/MiscPanels.tsx:703`, `src/panels/AdminPanel.tsx:1820` |
+| Test Scenario | Supply `c.imageUrl = "javascript:alert(1)"`, `avatarUrl = "data:text/html,<script>..."`, or special query characters in `current.email` |
+
+#### How It Was Fixed
+Routed `c.imageUrl` in `ToolPanels.tsx` and `dashboardInfo.avatarUrl` in `MiscPanels.tsx` through `getSafeMediaUrl(...)`, and wrapped dynamic `mailto:` values in `encodeURIComponent(...)`.
+
+#### Step-by-Step Trace
+| Step | What Happens in the Code | Outcome |
+|---|---|---|
+| 1 | `c.imageUrl` or `avatarUrl` receives a non-HTTP/non-image-base64 URI | `getSafeMediaUrl` checks scheme against `https:`/`http:`/`/assets/...`/`data:image/(png|jpeg|jpg|gif|webp);base64,` |
+| 2 | Validation returns `null`; thumbnail button / `<img>` is skipped and fallback initial renders | **Blocked Safely** |
+| 3 | `mailto:` links encode `email` via `encodeURIComponent(email)` (`AdminPanel.tsx:1820`, `CorePanels.tsx:248`) | Extra `?subject=` / `&cc=` injection prevented |
+
+#### Conclusion
+**Fix Verified** - Unsafe media URIs are suppressed before DOM insertion and email links are properly encoded.
+
+---
+
+### 4. Hardcoded Passphrase & Client-Side Admin Bypass
 #### Summary
 | Field | Value |
 |---|---|
 | Issue Type | Broken Authentication & Client-Side Gate |
 | Impact | High |
-| Affected File | `src/panels/AdminPanel.tsx:353`, `server.ts:455` |
-| Test Scenario | `POST /api/admin/login` with `{ "passcode": "gowthamsech1" }`, or `PUT /api/admin/portfolio` without a valid `Authorization: Bearer` header |
+| Affected File | `src/panels/AdminPanel.tsx`, `api/admin.ts:355`, `server.ts` |
+| Test Scenario | Attempt `PUT /api/admin/portfolio` without Bearer token or replay a locked session token after Lock Panel or 30-minute expiry |
 
 #### How It Was Fixed
-Removed the hardcoded `gowthamsech1` fallback and direct Supabase `admin_auth` / `portfolio` queries from `AdminPanel.tsx` and `DataContext.tsx`. All authentication and portfolio mutations now occur on the Express backend with HMAC-signed Bearer tokens.
+All authentication uses CAPTCHA-protected server endpoints, scrypt passphrase hashing, and 30-minute HMAC Bearer tokens with server-side JTI revocation persisted in Supabase row `997`.
 
 #### Step-by-Step Trace
 | Step | What Happens in the Code | Outcome |
 |---|---|---|
-| 1 | Unauthenticated attacker calls `PUT /api/admin/portfolio` with modified site JSON | Request enters `requireAdminAuth` middleware in `server.ts:119` |
-| 2 | `verifyAdminToken(req.headers.authorization)` checks for `Bearer <payload>.<sig>` and verifies HMAC-SHA256 via `crypto.timingSafeEqual` | Missing or forged token returns `valid: false` |
-| 3 | Middleware returns HTTP `401 Unauthorized` before touching `memoryPortfolioContent` or Supabase | **Blocked Safely** |
+| 1 | Attacker sends `PUT /api/admin/portfolio` with missing, expired (>30 min), or locked token | `verifyAdminToken` checks HMAC-SHA256 signature, `exp > Date.now()`, and `isJtiRevoked(jti)` |
+| 2 | Missing/invalid/revoked token fails verification | Middleware returns HTTP `401 Unauthorized` before accessing portfolio or inbox data |
+| 3 | Protected mutation or contact read does not execute | **Blocked Safely** |
 
 #### Conclusion
-**Fix Verified** - Neither forging local state nor replaying the old `gowthamsech1` string grants write access to the portfolio or admin inbox.
+**Fix Verified** - Locked, expired, or forged tokens cannot bypass admin controls or read visitor messages.
 
 ---
 
-### 2. Unauthenticated Contact PII Read & Deletion
+### 5. Unauthenticated Contact PII Read & Deletion
 #### Summary
 | Field | Value |
 |---|---|
 | Issue Type | Missing Access Control on PII Table |
 | Impact | High |
-| Affected File | `supabase-schema.sql:33`, `server.ts:575` |
-| Test Scenario | `GET /api/admin/contacts` or `DELETE /api/admin/contacts/<id>` without admin token, or direct Supabase REST `GET /rest/v1/contacts` with anon key |
+| Affected File | `supabase-schema.sql:41`, `api/admin.ts:407`, `server.ts:703` |
+| Test Scenario | Call `GET /api/admin/contacts` or `DELETE /api/admin/contacts/<id>` without a valid admin token, or query `contacts` with the Supabase anon key |
 
 #### How It Was Fixed
-Removed all public RLS policies on `contacts` in `supabase-schema.sql` and moved contact inbox retrieval and deletion to `/api/admin/contacts` and `/api/admin/contacts/:id` behind `requireAdminAuth` using `SUPABASE_SERVICE_ROLE_KEY`.
+Removed all public RLS policies on `contacts` and moved inbox reads and deletions behind server-side admin verification using `SUPABASE_SERVICE_ROLE_KEY`.
 
 #### Step-by-Step Trace
 | Step | What Happens in the Code | Outcome |
 |---|---|---|
-| 1 | Anonymous caller sends `GET /api/admin/contacts` without a valid admin Bearer token | `requireAdminAuth` (`server.ts:119`) intercepts the request |
-| 2 | `verifyAdminToken` rejects missing/invalid signature | Returns HTTP `401 Unauthorized` |
-| 3 | Once `supabase-schema.sql` is applied, direct Supabase REST `GET /rest/v1/contacts` with anon key hits RLS with zero permissive policies | **Blocked Safely** |
+| 1 | Unauthenticated caller requests `GET /api/admin/contacts` | `verifyAdminToken` rejects the request with HTTP `401` |
+| 2 | Direct Supabase REST request with public `anon` key hits `contacts` RLS | Zero permissive policies exist for `anon` role (`supabase-schema.sql`) |
+| 3 | Request returns empty / permission denied | **Blocked Safely** |
 
 #### Conclusion
-**Fix Verified** - Contact PII cannot be listed or deleted from the browser or unauthenticated endpoints.
-
----
-
-### 3. Stored XSS via Experience Detail Markup
-#### Summary
-| Field | Value |
-|---|---|
-| Issue Type | Unsanitized HTML Rendering |
-| Impact | High |
-| Affected File | `src/panels/MiscPanels.tsx:407` |
-| Test Scenario | Portfolio entry with `experience[0].detail = '<img src=x onerror="alert(1)">'` |
-
-#### How It Was Fixed
-Replaced `dangerouslySetInnerHTML={{ __html: e.detail }}` in `Journey` with `<ReactMarkdown>{e.detail || ''}</ReactMarkdown>`, which parses markdown into safe React elements without executing raw HTML tags.
-
-#### Step-by-Step Trace
-| Step | What Happens in the Code | Outcome |
-|---|---|---|
-| 1 | `e.detail` containing `<img src=x onerror="alert(1)">` is passed to `Journey` row expansion | Enters `<ReactMarkdown>` at `src/panels/MiscPanels.tsx:408` |
-| 2 | `react-markdown` without `rehype-raw` escapes raw HTML nodes as plain text instead of injecting DOM elements | No `<img>` tag or `onerror` handler is created in the DOM |
-| 3 | Payload renders harmlessly as literal text | **Handled Safely** |
-
-#### Conclusion
-**Fix Verified** - Malicious HTML/script payloads in experience details cannot execute in visitor browsers.
-
----
-
-### 4. Unsafe URL Scheme in Project Preview & Links
-#### Summary
-| Field | Value |
-|---|---|
-| Issue Type | Unsafe Dynamic `href` / `src` URL |
-| Impact | Medium |
-| Affected File | `src/utils/url.ts:1`, `src/panels/ToolPanels.tsx:245`, `src/components/DocumentViewer.tsx:16` |
-| Test Scenario | `projectUrl = "javascript:alert(document.domain)"` or `resume = "data:text/html,<script>alert(1)</script>"` |
-
-#### How It Was Fixed
-Created `getSafeHttpUrl`, `getSafeMediaUrl`, and `getSafeGoogleDrivePreviewUrl` in `src/utils/url.ts` and enforced them on project iframes, resume download/preview links, certificate images, and social links.
-
-#### Step-by-Step Trace
-| Step | What Happens in the Code | Outcome |
-|---|---|---|
-| 1 | `javascript:alert(document.domain)` is passed to `getSafeHttpUrl` (`src/utils/url.ts:7`) | Non-HTTP scheme regex matches and immediately returns `null` |
-| 2 | `data:text/html,<script>alert(1)</script>` is passed to `getSafeMediaUrl` (`src/utils/url.ts:28`) | Fails strict `image/(png|jpeg|jpg|gif|webp)` and `application/pdf` base64 allowlist; returns `null` |
-| 3 | Unsafe preview modal / anchor link does not render | **Blocked Safely** |
-
-#### Conclusion
-**Fix Verified** - `javascript:` and `data:text/html` payloads are rejected before reaching DOM `href` or `src` attributes.
-
----
-
-### 5. Email Notification HTML & Header Injection
-#### Summary
-| Field | Value |
-|---|---|
-| Issue Type | Unescaped Email Template & Header Injection |
-| Impact | Medium |
-| Affected File | `server.ts:624`, `api/contact.ts:50` |
-| Test Scenario | `POST /api/contact` with `name: "Test\r\nBcc: evil@attacker.com"` and `message: "<a href='https://evil.com'>Click</a>"` |
-
-#### How It Was Fixed
-Added strict input validation (`isValidEmail`, length bounds), `stripHeaderControls` to strip `\r`/`\n`/`\0` from email headers and subjects, and `escapeHtml` on all interpolated fields inside the email HTML body.
-
-#### Step-by-Step Trace
-| Step | What Happens in the Code | Outcome |
-|---|---|---|
-| 1 | Payload arrives at `POST /api/contact` (`server.ts:624`) | `isValidEmail` and length checks validate structure |
-| 2 | `stripHeaderControls(rawName)` strips CR/LF characters before building `subject` (`server.ts:682`) | Header injection neutralized |
-| 3 | `escapeHtml(rawMessage)` converts `<` and `>` to `&lt;` and `&gt;` before HTML interpolation (`server.ts:685`) | **Handled Safely** |
-
-#### Conclusion
-**Fix Verified** - Contact submissions cannot inject extra SMTP headers or active HTML links into admin notification emails.
+**Fix Verified** - Visitor contact PII cannot be accessed or deleted without a verified server-side admin session.

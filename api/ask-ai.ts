@@ -427,18 +427,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (lastErrorStatus === 401 || lastErrorStatus === 403) {
         return res.status(503).json({
           error: 'AskAI service credentials need attention. Please contact the site owner.',
-          diagnostics,
         });
       }
       if (lastErrorStatus === 429) {
         return res.status(429).json({
           error: 'All AI models are currently rate-limited. Please try again in a few moments.',
-          diagnostics,
         });
       }
       return res.status(503).json({
         error: 'All AI models are temporarily busy right now. Please try again shortly.',
-        diagnostics,
       });
     }
   } catch (err: any) {

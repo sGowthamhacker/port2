@@ -212,6 +212,7 @@ export function AdminPanel() {
   const { data, updateData, resetData } = useData();
   const [isAuth, setIsAuth] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
   const [authMode, setAuthMode] = useState<'loading' | 'unclaimed' | 'login'>('loading');
   const [pwd, setPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
@@ -309,6 +310,7 @@ export function AdminPanel() {
   const expireLocalSession = (message = '', nextMode: 'login' | 'unclaimed' = 'login') => {
     clearStoredAdminToken();
     setAdminToken(null);
+    setSessionExpiresAt(null);
     setIsAuth(false);
     setAuthMode(nextMode);
     setContactsList([]);
@@ -324,7 +326,7 @@ export function AdminPanel() {
       err?.status === 401 ||
       (typeof err?.message === 'string' && err.message.toLowerCase().includes('unauthorized'));
     if (isUnauthorized) {
-      expireLocalSession('ERR: Session locked. Please sign in again.');
+      expireLocalSession('ERR: 30-minute security session expired. Please re-authenticate.');
       return true;
     }
     return false;
@@ -334,6 +336,7 @@ export function AdminPanel() {
     let active = true;
     const checkStatusAndSession = async () => {
       const savedToken = getStoredAdminToken();
+      let hadExpiredSavedToken = false;
       if (savedToken) {
         try {
           const verifyRes = await fetch('/api/admin/verify', {
@@ -342,13 +345,19 @@ export function AdminPanel() {
           if (verifyRes.ok) {
             const verifyJson = await verifyRes.json().catch(() => ({}));
             if (active && verifyJson?.authenticated) {
+              const expMs =
+                typeof verifyJson.expiresAt === 'number'
+                  ? verifyJson.expiresAt
+                  : Date.now() + 30 * 60 * 1000;
               setAdminToken(savedToken);
+              setSessionExpiresAt(expMs);
               setIsAuth(true);
               setAuthMode('login');
               return;
             }
           } else if (verifyRes.status === 401 || verifyRes.status === 403) {
             clearStoredAdminToken();
+            hadExpiredSavedToken = true;
           }
         } catch {
           // Network error during verification; fall through to status check
@@ -360,6 +369,9 @@ export function AdminPanel() {
         if (res.ok) {
           const json = await res.json();
           if (active) {
+            if (hadExpiredSavedToken && json.configured) {
+              setAuthErr('ERR: 30-minute security session expired. Please re-authenticate.');
+            }
             setAuthMode(json.configured ? 'login' : 'unclaimed');
             return;
           }
@@ -382,6 +394,35 @@ export function AdminPanel() {
       window.removeEventListener('storage', handleStorageSync);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isAuth || !sessionExpiresAt) return;
+
+    const triggerExpiry = () => {
+      expireLocalSession('ERR: 30-minute security session expired. Please re-authenticate.');
+    };
+
+    const remainingMs = sessionExpiresAt - Date.now();
+    if (remainingMs <= 0) {
+      triggerExpiry();
+      return;
+    }
+
+    const timer = window.setTimeout(triggerExpiry, remainingMs);
+    const checkOnResume = () => {
+      if (document.visibilityState === 'visible' && Date.now() >= sessionExpiresAt) {
+        triggerExpiry();
+      }
+    };
+    document.addEventListener('visibilitychange', checkOnResume);
+    window.addEventListener('focus', checkOnResume);
+
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', checkOnResume);
+      window.removeEventListener('focus', checkOnResume);
+    };
+  }, [isAuth, sessionExpiresAt]);
 
   useEffect(() => {
     if (!isAuth && authMode !== 'loading') {
@@ -537,6 +578,9 @@ export function AdminPanel() {
       }
       saveStoredAdminToken(json.token);
       setAdminToken(json.token);
+      setSessionExpiresAt(
+        typeof json.expiresAt === 'number' ? json.expiresAt : Date.now() + 30 * 60 * 1000
+      );
       setIsAuth(true);
       setAuthMode('login');
       setPwd('');
@@ -588,6 +632,9 @@ export function AdminPanel() {
       }
       saveStoredAdminToken(json.token);
       setAdminToken(json.token);
+      setSessionExpiresAt(
+        typeof json.expiresAt === 'number' ? json.expiresAt : Date.now() + 30 * 60 * 1000
+      );
       setIsAuth(true);
       setAuthMode('login');
       setPwd('');
@@ -1770,7 +1817,7 @@ export function AdminPanel() {
                           <div>
                             <h4 className="font-sans font-bold text-base text-zinc-100">{current.name}</h4>
                             <a
-                              href={`mailto:${current.email}`}
+                              href={`mailto:${encodeURIComponent(current.email || '')}`}
                               className="font-mono text-xs text-orange-400 hover:underline flex items-center gap-1.5 mt-0.5"
                             >
                               <Mail size={12} />
@@ -1858,7 +1905,7 @@ export function AdminPanel() {
                             <span>Mark as Done</span>
                           </button>
                           <a
-                            href={`mailto:${current.email}?subject=Re:%20Portfolio%20Inquiry`}
+                            href={`mailto:${encodeURIComponent(current.email || '')}?subject=Re:%20Portfolio%20Inquiry`}
                             className="px-4 py-2 rounded bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold font-mono text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <Mail size={13} />

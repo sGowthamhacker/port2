@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { Eyebrow } from './CorePanels';
+import { getSafeMediaUrl } from '../utils/url';
 
 export function Education() {
   const { data } = useData();
@@ -701,8 +702,8 @@ export function Blog() {
               <div className="pt-5 mt-2 flex flex-wrap items-center justify-between gap-5 border-t border-zinc-800/80 font-mono text-[11px]">
                 <div className="flex items-center gap-2.5 text-zinc-300">
                   <div className={`w-7 h-7 rounded-full ${colorStyles.avatar} flex items-center justify-center font-bold text-xs overflow-hidden shrink-0`}>
-                    {dashboardInfo?.avatarUrl ? (
-                      <img src={dashboardInfo.avatarUrl} alt="Author" className="w-full h-full object-cover" />
+                    {getSafeMediaUrl(dashboardInfo?.avatarUrl) ? (
+                      <img src={getSafeMediaUrl(dashboardInfo?.avatarUrl)!} alt="Author" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     ) : (
                       (currentPost.author || dashboardInfo?.name || 'G')[0]
                     )}
@@ -891,8 +892,8 @@ export function Blog() {
             <div className="border border-zinc-800 bg-zinc-950/80 rounded-xl p-6 flex flex-col sm:flex-row items-center justify-between gap-6">
               <div className="flex items-center gap-4 text-center sm:text-left">
                 <div className={`w-14 h-14 rounded-full ${colorStyles.avatar} border-2 flex items-center justify-center font-bold text-xl overflow-hidden shrink-0`}>
-                  {dashboardInfo?.avatarUrl ? (
-                    <img src={dashboardInfo.avatarUrl} alt="Author" className="w-full h-full object-cover" />
+                  {getSafeMediaUrl(dashboardInfo?.avatarUrl) ? (
+                    <img src={getSafeMediaUrl(dashboardInfo?.avatarUrl)!} alt="Author" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                   ) : (
                     (currentPost.author || dashboardInfo?.name || 'G')[0]
                   )}

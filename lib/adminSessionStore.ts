@@ -1,4 +1,4 @@
-export const ADMIN_SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
+export const ADMIN_SESSION_TTL_MS = 30 * 60 * 1000;
 
 export interface SessionSupabaseConfig {
   url: string;

@@ -66,14 +66,15 @@ function timingSafeComparePlain(submitted: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-function issueAdminToken(): string | null {
+function issueAdminSession(): { token: string; expiresAt: number } | null {
   const secret = getSessionSecret();
   if (!secret) return null;
   const now = Date.now();
+  const expiresAt = now + ADMIN_SESSION_TTL_MS;
   const payload = {
     role: 'admin',
     iat: now,
-    exp: now + ADMIN_SESSION_TTL_MS,
+    exp: expiresAt,
     jti: crypto.randomUUID(),
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -81,7 +82,7 @@ function issueAdminToken(): string | null {
     .createHmac('sha256', secret)
     .update(payloadB64)
     .digest('base64url');
-  return `${payloadB64}.${sigB64}`;
+  return { token: `${payloadB64}.${sigB64}`, expiresAt };
 }
 
 async function verifyAdminToken(
@@ -183,7 +184,8 @@ async function saveClaimedAdminHash(hash: string): Promise<void> {
   });
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
-    throw new Error(`Failed saving admin credentials (${response.status}): ${errText}`);
+    console.error(`Failed saving admin credentials (${response.status}):`, errText);
+    throw new Error('Failed saving admin credentials.');
   }
 }
 
@@ -289,14 +291,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const hash = hashPasscode(passcode);
       await saveClaimedAdminHash(hash);
-      const token = issueAdminToken();
-      if (!token) {
+      const session = issueAdminSession();
+      if (!session) {
         return res.status(500).json({ error: 'Server session secret is not configured.' });
       }
-      return res.status(200).json({ token, mode: 'claimed' });
+      return res.status(200).json({ token: session.token, expiresAt: session.expiresAt, mode: 'claimed' });
     } catch (err: any) {
       console.error('Admin claim error:', err);
-      return res.status(500).json({ error: err?.message || 'Failed to initialize admin passphrase.' });
+      return res.status(500).json({ error: 'Failed to initialize admin passphrase.' });
     }
   }
 
@@ -326,11 +328,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!timingSafeComparePlain(passcode, envPasscode)) {
         return res.status(401).json({ error: 'Invalid passphrase.' });
       }
-      const token = issueAdminToken();
-      if (!token) {
+      const session = issueAdminSession();
+      if (!session) {
         return res.status(500).json({ error: 'Server session secret is not configured.' });
       }
-      return res.status(200).json({ token, mode: 'env' });
+      return res.status(200).json({ token: session.token, expiresAt: session.expiresAt, mode: 'env' });
     }
 
     const storedHash = await getStoredAdminHash();
@@ -343,11 +345,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!verifyPasscodeHash(passcode, storedHash)) {
       return res.status(401).json({ error: 'Invalid passphrase.' });
     }
-    const token = issueAdminToken();
-    if (!token) {
+    const session = issueAdminSession();
+    if (!session) {
       return res.status(500).json({ error: 'Server session secret is not configured.' });
     }
-    return res.status(200).json({ token, mode: 'claimed' });
+    return res.status(200).json({ token: session.token, expiresAt: session.expiresAt, mode: 'claimed' });
   }
 
   // Protected admin routes below require valid Bearer token
@@ -362,7 +364,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (method === 'GET' && route === 'verify') {
-    return res.status(200).json({ authenticated: true });
+    return res.status(200).json({ authenticated: true, expiresAt: authCheck.exp });
   }
 
   if ((method === 'PUT' && route === 'portfolio') || (method === 'POST' && route === 'portfolio/reset')) {
@@ -394,12 +396,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
       if (!response.ok) {
         const errText = await response.text().catch(() => '');
-        throw new Error(`Supabase write failed (${response.status}): ${errText}`);
+        console.error(`Supabase portfolio write failed (${response.status}):`, errText);
+        throw new Error('Failed to save portfolio.');
       }
       return res.status(200).json({ ok: true, persistedTo: 'supabase' });
     } catch (error: any) {
       console.error('Admin Portfolio Write Error:', error);
-      return res.status(500).json({ error: error?.message || 'Failed to save portfolio.' });
+      return res.status(500).json({ error: 'Failed to save portfolio.' });
     }
   }
 
@@ -419,7 +422,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
       if (!response.ok) {
         const errText = await response.text().catch(() => '');
-        throw new Error(`Failed loading contacts (${response.status}): ${errText}`);
+        console.error(`Failed loading contacts (${response.status}):`, errText);
+        throw new Error('Failed to load contacts.');
       }
       const records = await response.json();
       const merged = await mergeContactRepliesFromSupabase(
@@ -429,7 +433,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ contacts: merged });
     } catch (error: any) {
       console.error('Admin Contacts Fetch Error:', error);
-      return res.status(500).json({ error: error?.message || 'Failed to load contacts.' });
+      return res.status(500).json({ error: 'Failed to load contacts.' });
     }
   }
 
@@ -455,13 +459,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
       if (!response.ok) {
         const errText = await response.text().catch(() => '');
-        throw new Error(`Failed deleting contact (${response.status}): ${errText}`);
+        console.error(`Failed deleting contact (${response.status}):`, errText);
+        throw new Error('Failed to delete contact.');
       }
       await deleteContactReplyFromSupabase(cfg, id).catch(() => {});
       return res.status(200).json({ ok: true });
     } catch (error: any) {
       console.error('Admin Contact Delete Error:', error);
-      return res.status(500).json({ error: error?.message || 'Failed to delete contact.' });
+      return res.status(500).json({ error: 'Failed to delete contact.' });
     }
   }
 

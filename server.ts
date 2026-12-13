@@ -121,12 +121,13 @@ function timingSafeComparePlain(submitted: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-function issueAdminToken(): string {
+function issueAdminSession(): { token: string; expiresAt: number } {
   const now = Date.now();
+  const expiresAt = now + ADMIN_SESSION_TTL_MS;
   const payload = {
     role: "admin",
     iat: now,
-    exp: now + ADMIN_SESSION_TTL_MS,
+    exp: expiresAt,
     jti: crypto.randomUUID(),
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -134,7 +135,7 @@ function issueAdminToken(): string {
     .createHmac("sha256", SESSION_SECRET)
     .update(payloadB64)
     .digest("base64url");
-  return `${payloadB64}.${sigB64}`;
+  return { token: `${payloadB64}.${sigB64}`, expiresAt };
 }
 
 async function verifyAdminToken(
@@ -234,7 +235,8 @@ async function saveClaimedAdminHash(hash: string): Promise<void> {
     });
     if (!response.ok) {
       const errText = await response.text().catch(() => "");
-      throw new Error(`Failed saving admin credentials to database (${response.status}): ${errText}`);
+      console.error(`Failed saving admin credentials (${response.status}):`, errText);
+      throw new Error("Failed saving admin credentials.");
     }
   }
 }
@@ -320,7 +322,7 @@ async function startServer() {
       res.json({ status: "success", message: "Supabase database pinged successfully." });
     } catch (error: any) {
       console.error("Database Ping Error:", error);
-      res.status(500).json({ status: "error", message: error?.message || String(error) });
+      res.status(500).json({ status: "error", message: "Failed to ping database." });
     }
   });
 
@@ -529,8 +531,8 @@ async function startServer() {
       const hash = hashPasscode(passcode);
       await saveClaimedAdminHash(hash);
 
-      const token = issueAdminToken();
-      return res.json({ token, mode: "claimed" });
+      const session = issueAdminSession();
+      return res.json({ token: session.token, expiresAt: session.expiresAt, mode: "claimed" });
     } catch (err: any) {
       console.error("Admin claim error:", err);
       return res
@@ -566,7 +568,8 @@ async function startServer() {
       if (!timingSafeComparePlain(passcode, envPasscode)) {
         return res.status(401).json({ error: "Invalid passphrase." });
       }
-      return res.json({ token: issueAdminToken(), mode: "env" });
+      const session = issueAdminSession();
+      return res.json({ token: session.token, expiresAt: session.expiresAt, mode: "env" });
     }
 
     const storedHash = await getStoredAdminHash();
@@ -581,7 +584,8 @@ async function startServer() {
       return res.status(401).json({ error: "Invalid passphrase." });
     }
 
-    return res.json({ token: issueAdminToken(), mode: "claimed" });
+    const session = issueAdminSession();
+    return res.json({ token: session.token, expiresAt: session.expiresAt, mode: "claimed" });
   });
 
   app.post("/api/admin/logout", requireAdminAuth, async (req, res) => {
@@ -594,7 +598,7 @@ async function startServer() {
   });
 
   app.get("/api/admin/verify", requireAdminAuth, (req, res) => {
-    return res.json({ authenticated: true });
+    return res.json({ authenticated: true, expiresAt: (req as any).adminExp });
   });
 
   // --- Protected Admin Portfolio Write Endpoints ---
@@ -633,7 +637,8 @@ async function startServer() {
 
         if (!response.ok) {
           const errText = await response.text().catch(() => "");
-          throw new Error(`Supabase write failed (${response.status}): ${errText}`);
+          console.error(`Supabase portfolio write failed (${response.status}):`, errText);
+          throw new Error("Failed to save portfolio.");
         }
       }
 
@@ -643,7 +648,7 @@ async function startServer() {
       });
     } catch (error: any) {
       console.error("Admin Portfolio Update Error:", error);
-      return res.status(500).json({ error: error?.message || "Failed to save portfolio." });
+      return res.status(500).json({ error: "Failed to save portfolio." });
     }
   });
 
@@ -682,7 +687,8 @@ async function startServer() {
 
         if (!response.ok) {
           const errText = await response.text().catch(() => "");
-          throw new Error(`Supabase reset failed (${response.status}): ${errText}`);
+          console.error(`Supabase portfolio reset failed (${response.status}):`, errText);
+          throw new Error("Failed to reset portfolio.");
         }
       }
 
@@ -692,7 +698,7 @@ async function startServer() {
       });
     } catch (error: any) {
       console.error("Admin Portfolio Reset Error:", error);
-      return res.status(500).json({ error: error?.message || "Failed to reset portfolio." });
+      return res.status(500).json({ error: "Failed to reset portfolio." });
     }
   });
 
@@ -712,7 +718,8 @@ async function startServer() {
         );
         if (!response.ok) {
           const errText = await response.text().catch(() => "");
-          throw new Error(`Failed loading contacts (${response.status}): ${errText}`);
+          console.error(`Failed loading contacts (${response.status}):`, errText);
+          throw new Error("Failed to load contacts.");
         }
         const records = await response.json();
         const merged = await mergeContactRepliesFromSupabase(
@@ -725,7 +732,7 @@ async function startServer() {
       return res.json({ contacts: memoryContacts });
     } catch (error: any) {
       console.error("Admin Contacts Fetch Error:", error);
-      return res.status(500).json({ error: error?.message || "Failed to load contacts." });
+      return res.status(500).json({ error: "Failed to load contacts." });
     }
   });
 
@@ -751,7 +758,8 @@ async function startServer() {
         );
         if (!response.ok) {
           const errText = await response.text().catch(() => "");
-          throw new Error(`Failed deleting contact (${response.status}): ${errText}`);
+          console.error(`Failed deleting contact (${response.status}):`, errText);
+          throw new Error("Failed to delete contact.");
         }
         await deleteContactReplyFromSupabase(cfg, id).catch(() => {});
       } else {
@@ -762,7 +770,7 @@ async function startServer() {
       return res.json({ ok: true });
     } catch (error: any) {
       console.error("Admin Contact Delete Error:", error);
-      return res.status(500).json({ error: error?.message || "Failed to delete contact." });
+      return res.status(500).json({ error: "Failed to delete contact." });
     }
   });
 
@@ -1366,18 +1374,15 @@ async function startServer() {
         if (lastErrorStatus === 401 || lastErrorStatus === 403) {
           return res.status(503).json({
             error: "AskAI service credentials need attention. Please contact the site owner.",
-            diagnostics,
           });
         }
         if (lastErrorStatus === 429) {
           return res.status(429).json({
             error: "All AI models are currently rate-limited. Please try again in a few moments.",
-            diagnostics,
           });
         }
         return res.status(503).json({
           error: "All AI models are temporarily busy right now. Please try again shortly.",
-          diagnostics,
         });
       }
     } catch (err: any) {

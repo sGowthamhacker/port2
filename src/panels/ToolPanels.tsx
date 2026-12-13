@@ -795,21 +795,25 @@ export function Certs() {
                             </div>
                           </div>
 
-                          {c.imageUrl && (
-                            <button
-                              onClick={() => {
-                                setSelectedImage(c.imageUrl!);
-                                setSelectedCertDetail(c);
-                              }}
-                              className="shrink-0 w-11 h-11 rounded-md border border-zinc-700 overflow-hidden bg-zinc-950 hover:border-orange-500 transition-all group/img relative shadow-inner"
-                              title="Inspect certificate badge"
-                            >
-                              <img src={c.imageUrl} alt={c.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                              <div className="absolute inset-0 bg-black/60 opacity-0 group-hover/img:opacity-100 flex items-center justify-center transition-opacity text-[9.5px] font-mono text-orange-400 font-bold">
-                                <Eye className="w-3.5 h-3.5" />
-                              </div>
-                            </button>
-                          )}
+                          {(() => {
+                            const safeCertImg = getSafeMediaUrl(c.imageUrl);
+                            if (!safeCertImg) return null;
+                            return (
+                              <button
+                                onClick={() => {
+                                  setSelectedImage(safeCertImg);
+                                  setSelectedCertDetail(c);
+                                }}
+                                className="shrink-0 w-11 h-11 rounded-md border border-zinc-700 overflow-hidden bg-zinc-950 hover:border-orange-500 transition-all group/img relative shadow-inner"
+                                title="Inspect certificate badge"
+                              >
+                                <img src={safeCertImg} alt={c.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                                <div className="absolute inset-0 bg-black/60 opacity-0 group-hover/img:opacity-100 flex items-center justify-center transition-opacity text-[9.5px] font-mono text-orange-400 font-bold">
+                                  <Eye className="w-3.5 h-3.5" />
+                                </div>
+                              </button>
+                            );
+                          })()}
                         </div>
                       </div>
 

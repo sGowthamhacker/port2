@@ -245,7 +245,7 @@ export function Dashboard({ setActiveTab }: { setActiveTab?: (id: any) => void }
               className="group/email-element relative inline-flex flex-wrap items-center gap-2.5 align-middle transition-all duration-300 w-full sm:w-auto mt-1 sm:mt-0"
             >
               <a 
-                href={`mailto:${dashboardInfo?.contact || 'gowthamgowtham7672@gmail.com'}`}
+                href={`mailto:${encodeURIComponent(dashboardInfo?.contact || 'gowthamgowtham7672@gmail.com')}`}
                 className="group/mail relative inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/30 hover:border-orange-400 text-orange-400 hover:text-orange-300 font-bold transition-all duration-300 hover:shadow-[0_0_14px_rgba(249,115,22,0.4)] break-all w-fit"
                 title="Send direct email"
               >
@@ -1682,7 +1682,7 @@ export function Contact() {
                 </div>
               );
             })}
-            <div className="flex justify-between items-center"><span className="text-zinc-500">Email</span><a href={`mailto:${contactInfo.email}`} className="text-zinc-200 hover:text-orange-400 transition-colors truncate max-w-[200px] sm:max-w-none text-right">{contactInfo.email}</a></div>
+            <div className="flex justify-between items-center"><span className="text-zinc-500">Email</span><a href={`mailto:${encodeURIComponent(contactInfo.email || '')}`} className="text-zinc-200 hover:text-orange-400 transition-colors truncate max-w-[200px] sm:max-w-none text-right">{contactInfo.email}</a></div>
           </div>
         </div>
         
